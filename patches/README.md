@@ -2,10 +2,26 @@
 
 > 原则：**补丁是结论，不是快捷方式**。每一条都必须写明「触发条件 / 实施时机 / 替代方案」，
 > 并占用全局唯一编号（编号只增不改、不复用）。
-> 当前上游基线：`pi-web` tag **`v0.19.0`**（commit `7b77aa1a`）。
+> 当前上游基线：`pi-web` tag **`v0.20.0`**（commit `ef517d7c`）。
 
 
-## 0.0 v0.19.0 rebase 记录（2026-11-27）
+## 0.0 v0.20.0 rebase 记录（2026-12-01）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.20.0`**（`ef517d7c86c6f2fbc66a901d6ff2f2215f905116`，annotated tag `06b0012e916a188485d5193dc69e2323ca182223`，`Release v0.20.0`）· `pi` tag **`v1.7.0`**（`fb0fe823539f6d04850f6e34748c01f01f212e1f`） |
+| 生成方式 | 独立 detached worktree `git worktree add --detach ../.tmp/wt-020 v0.20.0`；逐条 `git apply` → `git add` → `git commit` → `git diff HEAD^ HEAD > patches/v0.20.0/<同名>.patch`；**未经 PowerShell 重定向**，全目录 **UTF-8 / LF** |
+| 上游变更（v0.19.0→v0.20.0） | 71 文件，+4089/−988，11 提交 |
+| 冲突与处置 | **零冲突**（本仓 1 条；四端合计 16 条）—— 在 pristine v0.20.0 上按文件名排序**依次** `git apply --check` 全绿；仅按新基线重生成 |
+| 验证 | ① pristine v0.20.0 上按文件名排序**依次** `git apply --check` + `git apply` 全绿（1/1；后序补丁依赖前序已应用，不可单条孤立校验）；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空 |
+
+### 本轮变更
+
+| 补丁 | 变更 |
+|---|---|
+| `0001-sync-daemon-settings-tab` | 无冲突，按 v0.20.0 重生成（hunk 内容逐字不变，`index` 哈希随上游更新）。上游本轮只改 71 文件，与本补丁同名的只有 `lib/i18n/messages/{en,zh-CN,zh-TW}.ts`（新增 `sidebar.uploadFolder`、`files.rename` 等键，与本补丁的 sync 键**无重叠**）；`components/SettingsPanel.tsx`、`lib/settings-navigation.ts`、`components/SyncConfig.tsx`（本补丁新建）在 v0.19.0→v0.20.0 **零改动** |
+
+## 0.0b v0.19.0 rebase 记录（2026-11-27）
 
 | 项 | 内容 |
 |---|---|
@@ -21,7 +37,7 @@
 |---|---|
 | `0001-sync-daemon-settings-tab` | **1 处上下文冲突**，按 v0.19.0 重放：上游重构给 `components/SettingsPanel.tsx` 新增了 `import { HttpProxyForm } from "./HttpProxyForm"`、`readJsonOrThrow`、`errorMessage`，正好插在 `import { McpConfig }` 与 `import { ConfigButton }` 之间，破坏了本补丁首个 hunk 的导入上下文。处置：`git apply --exclude=components/SettingsPanel.tsx` 应用其余部分后，在 v0.19.0 上手工重放该文件的 6 处插入（导入 / `sync` 图标 / `useState` 惰性初值 / 分区枚举 / `setLastSettingsSection` 守卫 / `sectionHost("sync")`）；语义逐字不变 |
 
-## 0.0b v0.18.0 rebase 记录（2026-11-22）
+## 0.0c v0.18.0 rebase 记录（2026-11-22）
 
 | 项 | 内容 |
 |---|---|
