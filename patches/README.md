@@ -2,10 +2,26 @@
 
 > 原则：**补丁是结论，不是快捷方式**。每一条都必须写明「触发条件 / 实施时机 / 替代方案」，
 > 并占用全局唯一编号（编号只增不改、不复用）。
-> 当前上游基线：`pi-web` tag **`v0.20.0`**（commit `ef517d7c`）。
+> 当前上游基线：`pi-web` tag **`v0.21.0`**（commit `0b010e2d`）。
 
 
-## 0.0 v0.20.0 rebase 记录（2026-12-01）
+## 0.0 v0.21.0 rebase 记录（2026-12-06）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.21.0`**（`0b010e2df52dfedc249a9b573190c46cd7048efb`，annotated tag `e483da43b795eed115a893e000662cf791de14c3`，`Release v0.21.0`）· `pi` tag **`v1.8.0`**（`867444aa64f64a5dd69efe74a620530fa5fd37ea`） |
+| 生成方式 | 独立 detached worktree `git worktree add --detach ../.tmp/wt-021 v0.21.0`；逐条 `git apply --reject`（冲突条目手工重放）→ `git add` → `git commit` → `git diff HEAD^ HEAD > patches/v0.21.0/<同名>.patch`；**未经 PowerShell 重定向**，全目录 **UTF-8 / LF** |
+| 上游变更（v0.20.0→v0.21.0） | 373 文件，+28978/−13403 |
+| 冲突与处置 | 本仓 **1 条**（`0001`）上下文漂移；四端合计 6/16 条需手工重放 |
+| 验证 | ① pristine v0.21.0 上按文件名排序**依次** `git apply --check` + `git apply` 全绿（1/1；后序补丁依赖前序已应用）；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空；③ i18n 键集校验：`Object.keys(enMessages)` ⊆ `en` / `zh-CN` / `zh-TW` / `ko` 各语言包键集 |
+
+### 本轮变更
+
+| 补丁 | 变更 |
+|---|---|
+| `0001-sync-daemon-settings-tab` | **2 处上下文漂移，手工重放**：① `lib/i18n/messages/en.ts` 上游把消息拆到 `enMessages`（`enLocale` 引用之）且缩进由 4 空格改为 2 空格，本补丁的 sync 键改插到 `enMessages`；② `zh-CN` / `zh-TW` 上游在插入点前新增了 `settings.discardChanges`。**新增的 26 个 `settings.sync*` 键同步补入上游新语言包 `lib/i18n/messages/ko.ts`** —— 0.21.0 把 i18n 收紧为 `MessageKey = keyof typeof enMessages` + `Record<MessageKey, string>`，缺键会致 `next build` 类型检查与 `registry.test.mjs` 失败。`components/SettingsPanel.tsx` 上游新增 dirty 跟踪与 `motion-*` 类（与本补丁区域不重叠，逐一采纳）；`components/SyncConfig.tsx`（本补丁新建）、`lib/settings-navigation.ts` 上游零改动 |
+
+## 0.0b v0.20.0 rebase 记录（2026-12-01）
 
 | 项 | 内容 |
 |---|---|
@@ -21,7 +37,7 @@
 |---|---|
 | `0001-sync-daemon-settings-tab` | 无冲突，按 v0.20.0 重生成（hunk 内容逐字不变，`index` 哈希随上游更新）。上游本轮只改 71 文件，与本补丁同名的只有 `lib/i18n/messages/{en,zh-CN,zh-TW}.ts`（新增 `sidebar.uploadFolder`、`files.rename` 等键，与本补丁的 sync 键**无重叠**）；`components/SettingsPanel.tsx`、`lib/settings-navigation.ts`、`components/SyncConfig.tsx`（本补丁新建）在 v0.19.0→v0.20.0 **零改动** |
 
-## 0.0b v0.19.0 rebase 记录（2026-11-27）
+## 0.0c v0.19.0 rebase 记录（2026-11-27）
 
 | 项 | 内容 |
 |---|---|
@@ -37,7 +53,7 @@
 |---|---|
 | `0001-sync-daemon-settings-tab` | **1 处上下文冲突**，按 v0.19.0 重放：上游重构给 `components/SettingsPanel.tsx` 新增了 `import { HttpProxyForm } from "./HttpProxyForm"`、`readJsonOrThrow`、`errorMessage`，正好插在 `import { McpConfig }` 与 `import { ConfigButton }` 之间，破坏了本补丁首个 hunk 的导入上下文。处置：`git apply --exclude=components/SettingsPanel.tsx` 应用其余部分后，在 v0.19.0 上手工重放该文件的 6 处插入（导入 / `sync` 图标 / `useState` 惰性初值 / 分区枚举 / `setLastSettingsSection` 守卫 / `sectionHost("sync")`）；语义逐字不变 |
 
-## 0.0c v0.18.0 rebase 记录（2026-11-22）
+## 0.0d v0.18.0 rebase 记录（2026-11-22）
 
 | 项 | 内容 |
 |---|---|
