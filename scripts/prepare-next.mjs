@@ -24,6 +24,7 @@ import { applyAll, revertAll } from './patches.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_PARENT = resolve(ROOT, '..');
+const LOG = '[pi-desktop][prepare-next]';
 
 function parseArgs(argv) {
   const args = { source: join(REPO_PARENT, 'pi-web'), install: true, forceInstall: false, build: true };
