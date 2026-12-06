@@ -213,13 +213,16 @@ export function basicAuthorizationHeader(password: string): string {
  *     ② `webRequest.onBeforeSendHeaders` 给发往本服务 host:port 的请求补 `Authorization: Basic`（API/SSE 全通）。
  * 两者都**只对本服务的 host:port** 生效，不影响其它出栈请求。
  */
+/** How long `installAuthInjection` waits for the session cookie write before falling back to the Basic header. */
+const COOKIE_INJECT_TIMEOUT_MS = 3000;
+
 export async function installAuthInjection(
   session: Session,
   target: { hostname: string; port: number; password: string },
 ): Promise<void> {
   const origin = `http://${target.hostname}:${target.port}/`;
   try {
-    await session.cookies.set({
+    const cookieWrite = session.cookies.set({
       url: origin,
       name: PI_WEB_SESSION_COOKIE,
       value: createSessionToken(target.password),
@@ -227,7 +230,23 @@ export async function installAuthInjection(
       httpOnly: true,
       sameSite: 'lax',
     });
-    logInfo(`已注入 ${PI_WEB_SESSION_COOKIE} 会话 cookie（origin=${origin}）`);
+    cookieWrite.catch((err) => logWarn(`会话 cookie 注入失败：${describeError(err)}`));
+    // The write runs through Chromium's network service. On some hosts (observed on Linux arm64)
+    // that service is slow to come up, and awaiting it here holds the whole boot forever even
+    // though the server is already ready — the Basic header below is the primary mechanism and
+    // needs no cookie. Cap the wait so a stuck network service can never block startup.
+    const timedOut = await Promise.race([
+      cookieWrite.then(
+        () => false,
+        () => false,
+      ),
+      new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(true), COOKIE_INJECT_TIMEOUT_MS);
+        timer.unref?.();
+      }),
+    ]);
+    if (timedOut) logWarn(`会话 cookie 注入超时（>${COOKIE_INJECT_TIMEOUT_MS / 1000}s），改由 Basic 头鉴权`);
+    else logInfo(`已注入 ${PI_WEB_SESSION_COOKIE} 会话 cookie（origin=${origin}）`);
   } catch (err) {
     logWarn(`会话 cookie 注入失败（将回退到登录页）：${describeError(err)}`);
   }
