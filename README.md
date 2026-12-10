@@ -91,6 +91,36 @@ and reason, and logged to `<userData>/logs/`):
 | Shutdown | Ctrl-C in the terminal | graceful chain: set `isQuitting` → close SSE → `httpServer.close()` → hard exit after a `5 s` deadline |
 | Upgrade | manual `git pull` + rebuild | ship a new `pi-dist.tar.gz`; a changed SHA-256 marker triggers a **re-extract** with no stale files |
 
+## Plugin platform (requirement 014-plugin-platform)
+
+This shell hosts its **own** plugin platform — not pi's extension system, not pi-web's web cards.
+A plugin is an ordinary npm/git package whose `package.json` carries a `PiDesktop` marker, and it
+can ship three things at once:
+
+| Part | What it is | Where it shows |
+|---|---|---|
+| **Node backend** | a module the shell loads and keeps running (`host.config` / `host.events` / `host.native` / `host.piweb` / `host.log`) | — |
+| **Panel UI** | one self-contained module, `export default mount(el, ctx)` | a right-panel tab beside files, terminals and agents |
+| **Settings** | declarative `fields` (or nothing at all) | a Settings section drawn with pi-web's own controls |
+
+The three talk over **same-origin HTTP inside this app**: `POST /api/platform-plugins/<id>/invoke`,
+`GET /api/platform-plugins/events` (SSE) and `GET/PUT /api/platform-plugins/<id>/config`. There is no
+socket and no extra port — the shell's plugin host runs in the same process as pi-web's server, so the
+route calls it directly.
+
+- **Two runtime modes.** On Electron this shell can run a plugin **in the process** or in an
+  **isolated child process** (`utilityProcess`), where an IPC gateway refuses every capability the
+  manifest did not declare. The HarmonyOS and Android editions have a single in-process Node, so they
+  run plugins in-process only and degrade `runtime: "isolated"` with a warning — there, permissions are
+  declared, shown at install time and logged, but cannot be enforced.
+- **Install isolation.** Plugins install under `~/.pi-desktop/plugins-install/`, never under
+  `~/.pi/agent`, so pi's own extension discovery never sees them and the CLI is unaffected.
+- **One upstream patch.** The two UI slots come from `patches/v0.21.0/0001-plugin-platform.patch`
+  (`P014-1`), applied idempotently around `next build` and reverted afterwards; `../pi-web` stays
+  pristine. Registering a further shell section no longer needs a patch of its own.
+- **Design and contract:** [`../docs/014-插件机制.md`](../docs/014-插件机制.md) ·
+  [`../specs/014-plugin-platform/`](../specs/014-plugin-platform/).
+
 ## Branding and icons (requirement 013-branding)
 
 Because this is an assembly project, branding is applied **only to our own artifacts** (`pi-dist/` copy
@@ -349,7 +379,8 @@ pi-desktop/
 
 | Status | Contents |
 |---|---|
-| ✅ Implemented | `src/main/**` (14 modules), `src/preload`, `src/renderer`, 6 build/probe scripts, `resources/` (including the brand mirror), `config/`, Forge + Vite + TS config, `.github/workflows/{ci,release}.yml`, `specs/` (`001`–`012` paired, `201` undecided), the four `docs/` documents |
+| ✅ Implemented | `src/main/**` (15 modules), `src/preload`, `src/renderer`, 6 build/probe scripts, `resources/` (including the brand mirror), `config/`, Forge + Vite + TS config, `.github/workflows/{ci,release}.yml`, `specs/` (`001`–`014` paired, `201` undecided), the four `docs/` documents |
+| ✅ Implemented (014-plugin-platform) | Plugin platform: `packages/plugin-host` (shared host — manifest, config store, registry, installer, gateway for both runtime modes, logs; 43 unit tests), `src/main/plugin-host-service.ts` (host + native bridge, started after pi-web is ready and stopped on quit), and the pi-web patch `P014-1` (panel tab slot, settings-section registry, `/api/platform-plugins/**`). Functional testing still to be scheduled. |
 | ✅ Measured (Windows) | packaged first screen, in-process host, branding (copy/logo/icons/version check), cross-drive default layout startup, PTY, native notifications, Squirrel install → launch → uninstall (see [docs/构建验证记录.md](docs/构建验证记录.md) rounds 1 and 2) |
 | ⬜ Not yet measured | the full macOS / Linux paths; `make`'s dmg/deb/rpm install experience; P0-4's "memory curve during extraction"; item-by-item verification of MCP / `git` / search tools; the **visual** appearance of the tray and notifications (beyond the programmable criteria) |
 | ⬜ Still to land | `extensions/`, `skills/` (shell-specific extensions and skills, optional tier); end-to-end evidence for the parts of `specs/003`–`011` that only have specs; the `config/trust.json` preset template (listed in plan §6.2; only `settings.json` / `mcp.json` exist) |

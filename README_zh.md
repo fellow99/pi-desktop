@@ -83,6 +83,33 @@ CLI / RPC / JSON / SDK 四种集成入口。`Pi Web` 是它的本地浏览器界
 | 关闭 | 终端里 Ctrl-C | 优雅关闭链：置 `isQuitting` → 关 SSE → `httpServer.close()` → `5 s` deadline 后强退 |
 | 升级 | 手动 `git pull` + 重建 | 换包即换 `pi-dist.tar.gz`；marker（SHA-256）变化即**重新解压**，不留旧文件 |
 
+## 插件机制（需求 014-plugin-platform）
+
+本壳层托管**自己的**插件平台——不是 pi 的扩展系统，也不是 pi-web 的 web cards。
+插件是一个普通 npm/git 包，`package.json` 顶层带 `PiDesktop` 标记，可同时提供三部分：
+
+| 部分 | 是什么 | 出现在哪 |
+|---|---|---|
+| **Node 后端** | 壳加载并常驻的模块（`host.config` / `host.events` / `host.native` / `host.piweb` / `host.log`） | — |
+| **面板 UI** | 一个自包含模块 `export default mount(el, ctx)` | 右侧面板标签页（与文件、终端、agent 同列） |
+| **设置** | 声明式 `fields`（也可以不声明） | 设置分区，用 pi-web 自己的控件绘制 |
+
+三者经**应用内同源 HTTP** 通信：`POST /api/platform-plugins/<id>/invoke`、
+`GET /api/platform-plugins/events`（SSE）、`GET/PUT /api/platform-plugins/<id>/config`。
+没有 socket、没有额外端口——插件宿主与 pi-web 服务同进程，路由直接函数调用。
+
+- **两种运行模式**：Electron 端可**进程内**运行，也可跑在**独立子进程**（`utilityProcess`）
+  里；独立模式下 IPC 网关会**硬拒**所有未在 manifest 申报的能力。鸿蒙版与 Android 版只有一个
+  进程内 Node，因此只跑进程内，遇到 `runtime: "isolated"` 降级并告警——那里权限只能声明、
+  安装时展示与记录日志，无法强制。
+- **安装隔离**：插件装在 `~/.pi-desktop/plugins-install/`，绝不写 `~/.pi/agent`，
+  pi 自己的扩展发现看不到它们，CLI 不受影响。
+- **仅一条上游补丁**：两个 UI 槽位来自 `patches/v0.21.0/0001-plugin-platform.patch`（`P014-1`），
+  在 `next build` 前后幂等应用与回退，`../pi-web` 保持 pristine；今后再加壳层设置分区
+  **不再需要单独打补丁**。
+- **设计与契约**：[`../docs/014-插件机制.md`](../docs/014-插件机制.md) ·
+  [`../specs/014-plugin-platform/`](../specs/014-plugin-platform/)。
+
 ## 品牌与图标（需求 013-branding）
 
 本工程是「装配」工程，因此品牌化**只施加在自己的产物上**（`pi-dist/` 副本与 `resources/`），上游三仓零改动：
@@ -330,7 +357,8 @@ pi-desktop/
 
 | 状态 | 内容 |
 |---|---|
-| ✅ 已实现 | `src/main/**`（14 个模块）、`src/preload`、`src/renderer`、6 个构建/探针脚本、`resources/`（含品牌物料镜像）、`config/`、Forge + Vite + TS 配置、`.github/workflows/{ci,release}.yml`、`specs/`（`001`–`012` 已成对，`201` 待定）、`docs/` 四份文档 |
+| ✅ 已实现 | `src/main/**`（15 个模块）、`src/preload`、`src/renderer`、6 个构建/探针脚本、`resources/`（含品牌物料镜像）、`config/`、Forge + Vite + TS 配置、`.github/workflows/{ci,release}.yml`、`specs/`（`001`–`014` 已成对，`201` 待定）、`docs/` 四份文档 |
+| ✅ 已实现（014-plugin-platform） | 插件平台：`packages/plugin-host`（共享宿主——manifest、配置存储、注册表、安装器、双模式网关、日志；43 个单测）、`src/main/plugin-host-service.ts`（宿主 + 原生桥，pi-web 就绪后启动、退出链停止）、pi-web 补丁 `P014-1`（面板标签页槽、设置分区注册表、`/api/platform-plugins/**`）。功能测试待安排。 |
 | ✅ 已实测（Windows） | 打包态首屏、进程内宿主、品牌化（文案/Logo/图标/版本检测）、跨盘符默认布局启动、PTY、原生通知、Squirrel 安装→启动→卸载（详见 [docs/构建验证记录.md](docs/构建验证记录.md) 轮次 1 / 轮次 2） |
 | ⬜ 未实测 | macOS / Linux 全链路；`make` 的 dmg/deb/rpm 安装体验；P0-4 的「解压期内存曲线」；MCP / `git` / 搜索类工具的逐项实测；托盘与通知的**视觉**呈现（可编程判据之外） |
 | ⬜ 待落地（后续） | `extensions/`、`skills/`（壳专用扩展与技能，可选档）；`specs/003`–`011` 已生成规格但未做端到端取证的部分；预置模板 `config/trust.json`（规划 §6.2 列出，当前只有 `settings.json` / `mcp.json`） |
