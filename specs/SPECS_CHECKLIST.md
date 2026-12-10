@@ -49,9 +49,9 @@
 | M-12 | `012-building-workflow`（构建工作流） | ✅ [spec.md](./012-building-workflow/spec.md) | ✅ [plan.md](./012-building-workflow/plan.md) | ✅ 成对 | 脚本 `scripts/*.mjs` + `forge.config.ts` + `vite.*.config.ts`；轮次 1 复核 prebuilds 裁剪**未丢文件** |
 | M-13 | `013-branding`（品牌化，**公共模块**） | ✅ [spec.md](./013-branding/spec.md) | ✅ [plan.md](./013-branding/plan.md) | ✅ 成对（+ [`test-cases.md`](./013-branding/test-cases.md) 含执行结果） | `FR-013-*` / `AC-*`；轮次 1 打包态端到端 **TC 16 PASS / 0 FAIL**（证据 `logs/20261013-0/`） |
 | M-14 | `201-plugin-runtime`（扩展投放，可选档） | ✅ [spec.md](./201-plugin-runtime/spec.md) | ✅ [plan.md](./201-plugin-runtime/plan.md) | ✅ 成对（Status Proposed） | 上游 UI 已内置 Plugins/Skills/MCP 管理（Q7）；规格已成对，**是否启用该档待产品决策** |
-| M-15 | `301-sync-daemon`（中枢服务同步，**跨端需求**） | ✅ [spec.md](./301-sync-daemon/spec.md) | ✅ [plan.md](./301-sync-daemon/plan.md) | ✅ 成对（+ `test-cases.md`） | 内嵌 `@pi-agent-hub/sync-daemon`（子进程）+ **pi-web 设置对话框「中枢服务」分区**（构建期补丁 `P301-1`）；实现落点 `src/main/sync-daemon.ts` + `src/main/sync-settings-ipc.ts` + `src/preload/index.ts`（`piDesktopSync`）+ `patches/v0.17.0/`；android/hos/ark 各工程同名目录记录「暂不实现」 |
+| M-15 | ~~`301-sync-daemon`（中枢服务同步，**跨端需求**）~~ | ⛔ 已删除 | ⛔ 已删除 | ⛔ **已撤销（2026-12）** | 规格与实现一并铲除（`specs/301-sync-daemon/`、`src/main/sync-daemon.ts`、`src/main/sync-settings-ipc.ts`、preload `piDesktopSync`、补丁 `P301-1` 全部版本、依赖 `@pi-agent-hub/*`）。今后以[插件机制](../../docs/014-插件机制.md)的方式实现。编号留空不复用 |
 
-**模块级合计：15 / 15 成对 ✅（`011`–`013`、`101`–`104`、`108`–`113`、`201`、`301`）；`201` Status 为 Proposed，是否启用待决策。**
+**模块级合计：14 成对 ✅（`011`–`013`、`101`–`104`、`108`–`113`、`201`）；`201` Status 为 Proposed，是否启用待决策；`301` 已撤销（规格与实现已删除）。**
 
 > 编号迁移见 [README.md](./README.md) §三「编号迁移对照」。`105`–`107` 保留给 android 基线
 > （鉴权 / 工具扩展 / 合规），本工程未拆分独立模块；`108`–`113` 为桌面平台特有职责。

@@ -5,6 +5,19 @@
 > 当前上游基线：`pi-web` tag **`v0.21.0`**（commit `0b010e2d`）。
 
 
+## 0.1 P301-1 已撤销（2026-12）
+
+> **本目录当前无补丁。** `301-sync-daemon` 模块已整体铲除（规格 + 源码 + preload 桥 + npm 依赖），
+> 因此 `P301-1`（pi-web 设置对话框「中枢服务」分区）随之废止，`v0.17.0`–`v0.21.0` 五个目录下的
+> `0001-sync-daemon-settings-tab.patch` 全部删除。按「编号只增不改、不复用」纪律，`P301-1` 留空不再分配。
+
+**补丁机制保留**：`patches/<tag>/` 目录约定、`scripts/patches.mjs`（apply/revert/status）、
+`prepare-next` 阶段 1b 的幂等应用 → 往返 SHA-256 校验 → 构建后回退，全部保留备用——
+[插件机制](../../docs/014-插件机制.md) 的 pi-web UI 槽位（设置分区注册表化 / 右面板标签）将复用同一套纪律。
+`findPatches()` 对不存在的 `patches/<tag>/` 目录返回空列表，`prepare-next` 会打印「无补丁」并继续构建。
+
+以下 rebase 记录为历史留档（对应已删除的补丁），保留以便追溯当时的补丁面与冲突处理方式。
+
 ## 0.0 v0.21.0 rebase 记录（2026-12-06）
 
 | 项 | 内容 |
@@ -72,21 +85,9 @@
 
 ## 0. 已登记补丁
 
-### P301-1 — pi-web 设置对话框新增「中枢服务」分区
-
-| 项 | 内容 |
-|---|---|
-| 文件 | `patches/v0.19.0/0001-sync-daemon-settings-tab.patch`（UTF-8 / LF） |
-| 全局编号 | `P301-1` |
-| 打补丁的上游 | `pi-web` tag **`v0.19.0`**（`7b77aa1a`，`Release v0.19.0`） |
-| 触及文件 | `lib/settings-navigation.ts`（`SETTINGS_SECTION_VALUES` 加 `sync`）；`components/SettingsPanel.tsx`（分区项 / 图标 / 渲染 / 无桥回退）；**新增** `components/SyncConfig.tsx`；`lib/i18n/messages/{zh-CN,en,zh-TW}.ts`（`settings.sync*` 文案） |
-| **触发条件** | 需求 `301-sync-daemon` 改版（D18）：设置入口从桌面壳的原生窗口改为 **pi-web 设置对话框内的分区**。pi-web **没有** 客户端 UI 插件/扩展插槽：pi 扩展 UI 只有 `select`/`confirm`/`input`/`editor`/`custom`（终端组件）与编辑器上/下 widget、状态栏；设置分区由 `lib/settings-navigation.ts` 枚举 + `components/SettingsPanel.tsx` 硬编码，无注册表。运行时 DOM 注入依赖上游 DOM 结构、升级即静默失效，且手机端层级 / i18n / 焦点 / a11y 无法自然接入 → 选择构建期补丁 |
-| **实施时机** | `scripts/prepare-next.mjs` 阶段 **1b**：在 `next build` 之前幂等应用，构建成功后 `finally` 自动回退（`revertAll`），`../pi-web` 在构建窗口期之外保持 pristine |
-| **替代方案** | ① 插件 / 扩展 —— 无设置分区插槽（否决）；② 运行时注入 —— 依赖上游 DOM、升级无构建期感知（否决）；③ 保留原生设置窗口 —— 与 pi-web 现有设置重复建设（用户已否决） |
-| **往返校验** | 应用前记录受影响文件 SHA-256 → 应用 → 反向 → 断言逐文件还原 → 再正式应用；冲突即硬失败（绝不 `--3way`） |
-| **生成方式** | 独立 detached worktree（`git -C ../pi-web worktree add --detach <tmp> v0.19.0`）上修改并 `tsc --noEmit` 验证 → `git diff --cached --output=<patch>`（不经 PowerShell 重定向，避免 UTF-16）→ `worktree remove` |
-| **回退方式** | `node scripts/patches.mjs revert`（或在 `../pi-web` 上 `git apply --reverse patches/v0.19.0/0001-sync-daemon-settings-tab.patch`） |
-| **规格** | `specs/301-sync-daemon/{spec,plan,test-cases}.md`（FR-301-004a/004b/004c、D18–D20、TC-21） |
+> **无。** 当前补丁集为空（`P301-1` 已随 `301-sync-daemon` 撤销，见 §0.1）。
+> 新增补丁时按 §1 纪律登记：全局唯一编号（`P<模块>-<序号>`）、触发条件 / 实施时机 / 替代方案三要素、
+> 按上游 tag 分目录、独立 detached worktree 生成与校验。
 
 ## 1. 补丁纪律（新增补丁时必须遵守）
 

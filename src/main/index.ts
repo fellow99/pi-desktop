@@ -9,9 +9,7 @@ import { ensureLoopbackNoProxy, installCrashHandlers, logShutdownSnapshot, setup
 import { describeError, getLogFilePath, getStage, logError, logInfo, logWarn, setStage } from './logger';
 import { setupNotifications } from './notifications';
 import { hasRecentActivity } from './session-watch';
-import { registerSyncSettingsIpc } from './sync-settings-ipc';
 import { loadSettings } from './settings';
-import { isSyncDaemonActive, markSyncDaemonShuttingDown, startSyncDaemonIfEnabled, stopSyncDaemon } from './sync-daemon';
 import { createTray, destroyTray, refreshTrayMenu } from './tray';
 import { checkForUpdates, openDownloadPage } from './update-check';
 import { createMainWindow, getMainWindow, loadPiWebUi, registerShellIpc, setStageOnWindow } from './windows';
@@ -67,7 +65,7 @@ function failVisible(detail: string, err: unknown): void {
   if (win) setStageOnWindow(win, getStage(), message, 'failed');
 }
 
-/** 当前内嵌 pi-web（或 dev server）的源：用于导航收口与 sync 桥的来源校验。 */
+/** 当前内嵌 pi-web（或 dev server）的源：用于导航收口。 */
 function currentAppOrigin(): string | null {
   if (runtime.server) {
     try {
@@ -190,16 +188,6 @@ async function boot(): Promise<void> {
     setStageOnWindow(win, '就绪', `服务端 ${runtime.server.url}｜agentDir = ${runtime.agentDir}`, 'done');
     refreshTrayMenu(trayActions());
 
-    // 301：pi-web 就绪后按配置自动拉起 sync-daemon（enabled=true 且配置完整才启动；
-    // 失败只记日志 + 状态灯置红，绝不阻塞主流程，FR-301-014/016）。
-    if (runtime.server && runtime.agentDir) {
-      void startSyncDaemonIfEnabled({
-        server: runtime.server.url,
-        agentDir: runtime.agentDir,
-        password: runtime.server.password,
-      });
-    }
-
     if (!runtime.stopNotifications && runtime.agentDir) {
       runtime.stopNotifications = setupNotifications({
         sessionsDir: join(runtime.agentDir, 'sessions'),
@@ -273,15 +261,6 @@ if (started) {
         quit: () => app.quit(),
       });
 
-      // 301：中枢服务设置 IPC（pi-web 设置对话框的 sync 分区；运行时依赖由闭包提供）。
-      registerSyncSettingsIpc(
-        () =>
-          runtime.server && runtime.agentDir
-            ? { server: runtime.server.url, agentDir: runtime.agentDir, password: runtime.server.password }
-            : null,
-        () => currentAppOrigin(),
-      );
-
       const win = createMainWindow({
         getAppOrigin: currentAppOrigin,
       });
@@ -339,19 +318,14 @@ if (started) {
       const beginAt = Date.now();
       if (runtime.quitting) return;
 
-      const needCleanup = runtime.server !== null || runtime.stopNotifications !== null || isSyncDaemonActive();
+      const needCleanup = runtime.server !== null || runtime.stopNotifications !== null;
       if (!needCleanup) return;
 
       runtime.quitting = true;
       event.preventDefault();
-      // 301：先关闸门，此后任何（重）启动请求（含 pi-web 设置分区的「应用」）均不得再 spawn，
-      // 否则退出链完成后再拉起会留下 detached 孤儿进程（FR-301-018）。
-      markSyncDaemonShuttingDown();
-      logInfo('开始优雅退出（停止同步守护 → 关闭服务端 → 停止会话尾随 → 退出）');
+      logInfo('开始优雅退出（关闭服务端 → 停止会话尾随 → 退出）');
       Promise.resolve()
         .then(async () => {
-          // 301：退出链先停 daemon（含其插件子进程，FR-301-018），失败不阻断退出。
-          await stopSyncDaemon().catch((err) => logWarn(`停止 sync-daemon 失败（继续退出）：${describeError(err)}`));
           runtime.stopNotifications?.();
           runtime.stopNotifications = null;
           await closeWithDeadline(runtime.server, SHUTDOWN_DEADLINE_MS);

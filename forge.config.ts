@@ -73,8 +73,8 @@ const config: ForgeConfig = {
     } as VitePlugin,
     new FusesPlugin({
       version: FuseVersion.V1,
-      // 301（FR-301-020 / plan D2）：sync-daemon 子进程依赖 ELECTRON_RUN_AS_NODE=1，
-      // 打包态必须允许以 node 身份运行（与 host.ts sidecar 模式的既有依赖一致）。
+      // `RunAsNode` 必须为 true：host.ts 的 sidecar 模式（`PI_DESKTOP_HOST_MODE=spawn`）以
+      // `ELECTRON_RUN_AS_NODE=1` 拉起 `next start`，打包态依赖该 fuse 才能生效。
       // 安全权衡：允许 `pi-desktop.exe <script>` 以 node 运行 —— 与 Electron 默认 fuse 状态一致。
       [FuseV1Options.RunAsNode]: true,
       [FuseV1Options.EnableCookieEncryption]: true,

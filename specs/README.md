@@ -77,8 +77,8 @@
 | 101 | Host 宿主 | `host` | 环境装配（`PI_CODING_AGENT_DIR`/`PI_WEB_*`）、进程内启动 Next 服务器（含预览密钥轮换）、随机端口与随机密码、HTTP 轮询就绪判定、优雅关闭 | ✅ 成对（[101-host/](./101-host/)） |
 | 102 | 产物引导 | `artifact-bootstrap` | `pi-dist` 组装、`tar.gz`(ustar)、首启流式解压、SHA-256 marker 幂等（不是存在性判断） | ✅ 成对（[102-artifact-bootstrap/](./102-artifact-bootstrap/)） |
 | 103 | 窗口管理 | `window` | `BrowserWindow` + loading 页（阶段可见）、同源加载 `http://127.0.0.1:<port>/`、导航加固、权限白名单、`window.open` 拦截 | ✅ 成对（[103-window/](./103-window/)） |
-| 104 | 壳层桥 | `preload` | 只承载**壳层动作**的最小桥（数据面永不入 IPC）；`file:` 页暴露壳动作，应用 http 源另暴露 301 的 `piDesktopSync`（get/apply） | ✅ 成对（[104-preload/](./104-preload/)） |
-| 108 | 系统托盘 | `tray` | 托盘单例与菜单（显示主窗口 / 打开日志 / 检查更新… / 退出）、唤回、退出入口（「会话目录」与「设置」菜单项均已由 [301](./301-sync-daemon/) 移除；设置入口统一到 pi-web 设置对话框；渲染层 IPC `pi-desktop:open-session-dir` 保留） | ✅ 成对（[108-tray/](./108-tray/)） |
+| 104 | 壳层桥 | `preload` | 只承载**壳层动作**的最小桥（数据面永不入 IPC）；仅 `file:` 页暴露壳动作，其它来源（含应用 http 源）不暴露任何壳能力 | ✅ 成对（[104-preload/](./104-preload/)） |
+| 108 | 系统托盘 | `tray` | 托盘单例与菜单（显示主窗口 / 打开日志 / 检查更新… / 退出）、唤回、退出入口（渲染层 IPC `pi-desktop:open-session-dir` 保留供上游 pi-web UI 调用） | ✅ 成对（[108-tray/](./108-tray/)） |
 | 109 | 原生通知 | `notification` | 会话 JSONL 尾随 → 原生通知策略（仅后台弹、同会话冷却去重、历史不补弹） | ✅ 成对（[109-notification/](./109-notification/)） |
 | 110 | 生命周期与安全 | `lifecycle` | 单实例锁、`NO_PROXY` 并入、系统 CA 合并、代理绕过、崩溃兜底、优雅关闭链 | ✅ 成对（[110-lifecycle/](./110-lifecycle/)） |
 | 111 | 应用入口编排 | `app-entry` | 锁 → 安全准备 → `AppUserModelId` → 起宿主 → 建窗 → 托盘/通知 → `activate`/退出；Squirrel 事件 | ✅ 成对（[111-app-entry/](./111-app-entry/)） |
@@ -98,7 +98,7 @@
 
 | 编号 | 模块名 | 英文名 | 职责（一行） | 规格状态 |
 |---|---|---|---|---|
-| 301 | 中枢服务同步 | `sync-daemon` | 以**子进程**内嵌 `@pi-agent-hub/sync-daemon`（+ `sync-plugin-pi-web`）；设置入口为 **pi-web 设置对话框的「中枢服务」分区**（构建期补丁 `P301-1`；状态灯/地址/本端名称/本端令牌/启用/应用）；配置落 `~/.pi-desktop/sync-daemon.json`；pi-web 就绪后按 `enabled` 拉起，退出链停止 | ✅ 成对（[301-sync-daemon/](./301-sync-daemon/) + `test-cases.md`） |
+| ~~301~~ | ~~中枢服务同步~~ | ~~`sync-daemon`~~ | **已撤销（2026-12）**：实现与规格一并移除（源码 `sync-daemon.ts`/`sync-settings-ipc.ts`、preload `piDesktopSync`、补丁 `P301-1`、依赖 `@pi-agent-hub/*`）。该功能今后以[插件机制](../../docs/014-插件机制.md)的方式重新实现（不在当时轮次）。编号按纪律留空不复用。 | ⛔ 已撤销 |
 
 ### 编号迁移对照（2026-10-31）
 
@@ -134,9 +134,9 @@
    - `1XX` = 本工程自己的基础功能模块；尽量与 `pi-desktop-android` 基线对齐（101 运行时接入、
      102 载荷流水线、103 渲染壳、104 宿主能力桥），平台特有职责从 108 起。
    - `2XX` = 补丁、插件模块（`201` 起）；共通插件尽量对齐（203 目录选择器、204 Git、205 pnpm、206 PTY）。
-   - `3XX` = 跨端需求模块（`301` 起）：同一需求编号落在多个子工程 `specs/`（如 `301-sync-daemon`），
+   - `3XX` = 跨端需求模块（`301` 起）：同一需求编号落在多个子工程 `specs/`，
      各工程各建目录；权威规格写在本轮实际落地的工程，其余工程记录「暂不实现」决策。
-     该段不进父工程 `pi-workspace/specs/`。
+     该段不进父工程 `pi-workspace/specs/`。（`301` 已撤销，见上表；编号留空不复用。）
 2. **编号只增不改、不复用**；作废编号留空不回收。版本模块是唯一例外：`011-version-<VERSION>`
    以 `<VERSION>` 区分同一公共模块的不同版本实例，历史版本目录保留、不重编号。
 3. **目录名**：`<NNN>-<kebab-name>`（示例：`101-host`、`013-branding`、`201-plugin-runtime`）。
