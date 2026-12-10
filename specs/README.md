@@ -100,6 +100,8 @@
 |---|---|---|---|---|
 | ~~301~~ | ~~中枢服务同步~~ | ~~`sync-daemon`~~ | **已撤销（2026-12）**：实现与规格一并移除（源码 `sync-daemon.ts`/`sync-settings-ipc.ts`、preload `piDesktopSync`、补丁 `P301-1`、依赖 `@pi-agent-hub/*`）。该功能今后以[插件机制](../../docs/014-插件机制.md)的方式重新实现（不在当时轮次）。编号按纪律留空不复用。 | ⛔ 已撤销 |
 
+| 014 | 插件机制 | `plugin-platform` | 本工程专用插件平台（**跨工程公共模块**）：`packages/plugin-host` 共享宿主 + `src/main/plugin-host-service.ts` 接线 + pi-web 补丁 `P014-1`（面板标签页槽、设置分区注册表化、`/api/platform-plugins/**`）；插件 = 带 `PiDesktop` 标记的 npm 包（Node 后端 + 面板 UI + 设置分区） | ✅ 成对（[014-plugin-platform/](./014-plugin-platform/)） |
+
 ### 编号迁移对照（2026-10-31）
 
 > 按父工程 `pi-workspace/specs/constitution.md` 的 0XX/1XX/2XX 规则统一编号；旧目录用 `git mv` 保留历史。

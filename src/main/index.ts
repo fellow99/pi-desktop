@@ -8,6 +8,7 @@ import { assembleEnv, closeWithDeadline, installAuthForWindow, startHost, waitFo
 import { ensureLoopbackNoProxy, installCrashHandlers, logShutdownSnapshot, setupSystemCertificates } from './lifecycle';
 import { describeError, getLogFilePath, getStage, logError, logInfo, logWarn, setStage } from './logger';
 import { setupNotifications } from './notifications';
+import { isPluginHostActive, startPluginHost, stopPluginHost } from './plugin-host-service';
 import { hasRecentActivity } from './session-watch';
 import { loadSettings } from './settings';
 import { createTray, destroyTray, refreshTrayMenu } from './tray';
@@ -180,6 +181,13 @@ async function boot(): Promise<void> {
     setStage('注入鉴权（会话 cookie + Basic 头），用户无需手动登录');
     await installAuthForWindow(win, runtime.server);
 
+    // 014：插件宿主必须在页面加载**之前**注册好全局表 —— `AppShell` 挂载时就会抓一次
+    // `/api/platform-plugins`，晚注册会让首屏永远看不到插件标签与设置分区（失败只记日志）。
+    await startPluginHost({
+      piWebBaseUrl: runtime.server.url,
+      agentDir: runtime.agentDir,
+    });
+
     setStage('加载 Pi Web UI');
     setStageOnWindow(win, getStage(), runtime.server.url, 'running');
     await loadPiWebUi(win, runtime.server.url);
@@ -318,14 +326,16 @@ if (started) {
       const beginAt = Date.now();
       if (runtime.quitting) return;
 
-      const needCleanup = runtime.server !== null || runtime.stopNotifications !== null;
+      const needCleanup = runtime.server !== null || runtime.stopNotifications !== null || isPluginHostActive();
       if (!needCleanup) return;
 
       runtime.quitting = true;
       event.preventDefault();
-      logInfo('开始优雅退出（关闭服务端 → 停止会话尾随 → 退出）');
+      logInfo('开始优雅退出（停止插件宿主 → 关闭服务端 → 停止会话尾随 → 退出）');
       Promise.resolve()
         .then(async () => {
+          // 014：先停插件宿主（含 isolated 子进程），失败不阻断退出。
+          await stopPluginHost();
           runtime.stopNotifications?.();
           runtime.stopNotifications = null;
           await closeWithDeadline(runtime.server, SHUTDOWN_DEADLINE_MS);

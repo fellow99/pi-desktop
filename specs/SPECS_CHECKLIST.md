@@ -51,7 +51,9 @@
 | M-14 | `201-plugin-runtime`（扩展投放，可选档） | ✅ [spec.md](./201-plugin-runtime/spec.md) | ✅ [plan.md](./201-plugin-runtime/plan.md) | ✅ 成对（Status Proposed） | 上游 UI 已内置 Plugins/Skills/MCP 管理（Q7）；规格已成对，**是否启用该档待产品决策** |
 | M-15 | ~~`301-sync-daemon`（中枢服务同步，**跨端需求**）~~ | ⛔ 已删除 | ⛔ 已删除 | ⛔ **已撤销（2026-12）** | 规格与实现一并铲除（`specs/301-sync-daemon/`、`src/main/sync-daemon.ts`、`src/main/sync-settings-ipc.ts`、preload `piDesktopSync`、补丁 `P301-1` 全部版本、依赖 `@pi-agent-hub/*`）。今后以[插件机制](../../docs/014-插件机制.md)的方式实现。编号留空不复用 |
 
-**模块级合计：14 成对 ✅（`011`–`013`、`101`–`104`、`108`–`113`、`201`）；`201` Status 为 Proposed，是否启用待决策；`301` 已撤销（规格与实现已删除）。**
+| M-16 | `014-plugin-platform`（插件机制，**跨工程公共模块**） | ✅ [spec.md](./014-plugin-platform/spec.md) | ✅ [plan.md](../../specs/014-plugin-platform/plan.md) | ✅ 成对（父工程权威 + 本端落点） | 共享宿主 `packages/plugin-host`（43 单测）+ 桌面接线 + 补丁 `P014-1`；设计见父工程 `docs/014-插件机制.md` |
+
+**模块级合计：15 成对 ✅（`011`–`014`、`101`–`104`、`108`–`113`、`201`）；`201` Status 为 Proposed，是否启用待决策；`301` 已撤销（规格与实现已删除）。**
 
 > 编号迁移见 [README.md](./README.md) §三「编号迁移对照」。`105`–`107` 保留给 android 基线
 > （鉴权 / 工具扩展 / 合规），本工程未拆分独立模块；`108`–`113` 为桌面平台特有职责。

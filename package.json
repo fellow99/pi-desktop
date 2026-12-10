@@ -26,6 +26,7 @@
     "premake": "node scripts/prepare-next.mjs && node scripts/collect-pi.mjs"
   },
   "dependencies": {
+    "@fellow99/pi-desktop-plugin-host": "file:packages/plugin-host",
     "electron-squirrel-startup": "^1.0.1"
   },
   "devDependencies": {
