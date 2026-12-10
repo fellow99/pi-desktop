@@ -747,6 +747,22 @@ export function createPluginHost(options: CreatePluginHostOptions): PluginHost {
         }
         throw new Error(`plugin_not_running: ${pluginId}`);
       }
+      /*
+       * `events.emit` 是面板 → 宿主的定向能力（契约 §5.3 的 `ctx.emit`）：面板在自己的沙箱
+       * iframe 里没有网络，无从直连事件总线，因此由宿主代它广播。它与 `ui.<method>` 走的是
+       * **相反**方向 —— `ui.*` 是宿主调插件 UI，这个是把 UI 的 emit 转成总线事件（插件 Node 侧
+       * 的 `host.events.on` 与其它面板都能收到）。参数形状固定，避免面板伪造任意能力调用。
+       */
+      if (method === "events.emit") {
+        const payload = params !== null && typeof params === "object" ? (params as { channel?: unknown; data?: unknown }) : {};
+        const channel = typeof payload.channel === "string" ? payload.channel.trim() : "";
+        if (channel.length === 0 || channel.length > 200) throw new Error("invalid_channel: events.emit");
+        const envelope = { channel, data: payload.data ?? null };
+        // 走与插件 Node 侧 emit 同一条路径：gateway 派发给插件自己的监听器 + broadcast 给 UI/SSE。
+        await state.gateway.emit(channel, envelope.data);
+        broadcast({ plugin: pluginId, channel, data: envelope.data });
+        return { ok: true };
+      }
       return state.gateway.invoke(method, params);
     },
 

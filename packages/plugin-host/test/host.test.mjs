@@ -239,3 +239,68 @@ test("Minor：fs.*/agentdir.* 越界判断走 realpath，指向包外的 symlink
   // 符号链接自身也不放行
   await assert.rejects(() => resolveWithinRoot(dataDir, "escape", "fs.read"), /path_escapes_root: fs\.read/);
 });
+
+
+/*
+ * 面板 → 宿主（契约 §5.3 的 `ctx.emit`）：面板在自己的沙箱 iframe 里没有网络，`ctx.emit` 由宿主
+ * 代它广播。这条能力必须真的存在 —— 缺了它 emit 会以 `method_not_found` 静默失效（复审 C5）。
+ */
+test("events.emit 把面板的 emit 广播成总线事件（插件与订阅者都收到）", async () => {
+  const home = await makeTempDir("pi-host-emit-");
+  const pluginDir = await makeTempDir("pi-emit-plugin-");
+  const warnings = [];
+  await writePackage(pluginDir, {
+    name: "emit-plugin",
+    version: "0.0.1",
+    type: "module",
+    PiDesktop: { contract: 1, node: "./node.js" },
+  });
+  await fs.writeFile(
+    path.join(pluginDir, "node.js"),
+    `export default function (host) {
+       host.events.on("panel:ping", (data) => { host.log("info", "plugin saw ping", data); });
+     }
+    `,
+    "utf8",
+  );
+  const host = makeHost(home, warnings);
+  try {
+    await host.start();
+    await host.install(pluginDir);
+    const seen = [];
+    host.onEvent((event) => seen.push(event));
+    assert.deepEqual(await host.invoke("emit-plugin", "events.emit", { channel: "panel:ping", data: { n: 1 } }), { ok: true });
+    const match = seen.find((event) => event.channel === "panel:ping");
+    assert.ok(match, `未收到 panel:ping：${JSON.stringify(seen)}`);
+    assert.deepEqual(match.data, { n: 1 });
+    assert.equal(match.plugin, "emit-plugin");
+  } finally {
+    await host.stop();
+    await fs.rm(home, { recursive: true, force: true });
+    await fs.rm(pluginDir, { recursive: true, force: true });
+  }
+});
+
+test("events.emit 拒绝空/超长 channel", async () => {
+  const home = await makeTempDir("pi-host-emit-bad-");
+  const pluginDir = await makeTempDir("pi-emit-bad-plugin-");
+  const warnings = [];
+  await writePackage(pluginDir, {
+    name: "emit-bad",
+    version: "0.0.1",
+    type: "module",
+    PiDesktop: { contract: 1, node: "./node.js" },
+  });
+  await fs.writeFile(path.join(pluginDir, "node.js"), "export default function () {}\n", "utf8");
+  const host = makeHost(home, warnings);
+  try {
+    await host.start();
+    await host.install(pluginDir);
+    await assert.rejects(() => host.invoke("emit-bad", "events.emit", { channel: "  " }), /invalid_channel/);
+    await assert.rejects(() => host.invoke("emit-bad", "events.emit", { channel: "x".repeat(201) }), /invalid_channel/);
+  } finally {
+    await host.stop();
+    await fs.rm(home, { recursive: true, force: true });
+    await fs.rm(pluginDir, { recursive: true, force: true });
+  }
+});

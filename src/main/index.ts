@@ -1,5 +1,6 @@
 import started from 'electron-squirrel-startup';
 import { app, BrowserWindow, Menu, dialog } from 'electron';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { ensureArtifact, type ArtifactState } from './artifact';
@@ -149,6 +150,13 @@ async function boot(): Promise<void> {
     if (devServer) {
       setStage('开发模式：直连 PI_DESKTOP_DEV_SERVER（跳过解压与内嵌服务端）');
       setStageOnWindow(win, getStage(), devServer, 'running');
+      // 014：开发态同样要起宿主，否则 `../pi-web` 上跑 dev 时永远看不到插件槽。
+      // 开发态的 agentDir 与 pi-web dev server 读的是同一个（`resolveAgentDir()`）。
+      await startPluginHost({
+        piWebBaseUrl: devServer,
+        // assembleEnv 在这条分支上还没跑，按同一套规则解析：优先已注入的环境变量，否则 shared 默认。
+        agentDir: process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent'),
+      }).catch((err: unknown) => logWarn(`[plugin-host] 开发态启动失败：${describeError(err)}`));
       await loadPiWebUi(win, devServer);
       setStage('就绪（开发模式）');
       setStageOnWindow(win, getStage(), devServer, 'done');
