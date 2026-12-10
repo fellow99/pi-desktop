@@ -68,12 +68,19 @@ const BRAND_TO = 'Pi Desktop';
  * - RSC/JSON 负载：`"src":"/icons/apple-touch-icon.png"`
  * 另有 Next 为 `priority` 图插入的 preload：`as="image" href="/icons/apple-touch-icon.png"`
  * （必须带 `as="image"` 前缀 —— 裸 `href=` 会误伤元数据）。
+ *
+ * v0.22.0 起 hero Logo 改用 `/icons/icon-192.png`（apple-touch-icon 改为纯白 PWA 图标，#2032），
+ * 编译形态相同，一并列入替换。
  */
 const LOGO_SRC_REPLACEMENTS = [
   ['"src":"/icons/apple-touch-icon.png"', '"src":"/icons/logo.svg"'],
   ['src:"/icons/apple-touch-icon.png"', 'src:"/icons/logo.svg"'],
   ['src="/icons/apple-touch-icon.png"', 'src="/icons/logo.svg"'],
   ['as="image" href="/icons/apple-touch-icon.png"', 'as="image" href="/icons/logo.svg"'],
+  ['"src":"/icons/icon-192.png"', '"src":"/icons/logo.svg"'],
+  ['src:"/icons/icon-192.png"', 'src:"/icons/logo.svg"'],
+  ['src="/icons/icon-192.png"', 'src="/icons/logo.svg"'],
+  ['as="image" href="/icons/icon-192.png"', 'as="image" href="/icons/logo.svg"'],
 ];
 
 /**
