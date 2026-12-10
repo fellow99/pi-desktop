@@ -2,7 +2,7 @@
 
 > 原则：**补丁是结论，不是快捷方式**。每一条都必须写明「触发条件 / 实施时机 / 替代方案」，
 > 并占用全局唯一编号（编号只增不改、不复用）。
-> 当前上游基线：`pi-web` tag **`v0.21.0`**（commit `0b010e2d`）。
+> 当前上游基线：`pi-web` tag **`v0.22.0`**（commit `50ce24a3`）。
 
 
 ## 0.1 P301-1 已撤销（2026-12）
@@ -18,7 +18,17 @@
 
 以下 rebase 记录为历史留档（对应已删除的补丁），保留以便追溯当时的补丁面与冲突处理方式。
 
-## 0.0 v0.21.0 rebase 记录（2026-12-06）
+## 0.0 v0.22.0 rebase 记录（2026-12-10）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.22.0`**（`50ce24a34544d593df951b905930d95175e9096c`，annotated tag `843212309219f3bb670360a3a3d1f38f22ff3de9`，`Release v0.22.0`）· `pi` tag **`v1.9.0`**（`1a6ac0bd5f435e21e35f1f9314ac24765664820d`） |
+| 生成方式 | 独立 detached worktree `git worktree add --detach ../.tmp/wt-022 v0.22.0`；逐条 `git apply` → `git add` → `git commit` → `git diff HEAD^ HEAD > patches/v0.22.0/<同名>.patch`；**未经 PowerShell 重定向**，全目录 **UTF-8 / LF** |
+| 上游变更（v0.21.0→v0.22.0） | 181 文件（含扩展页脚/页眉、`stop_subagent`、`@` 菜单显式路径、终端多开、samplingParams 编辑等；`isHomeRelative` 自 `lib/directory-browser.ts` 抽出） |
+| 冲突与处置 | 本仓 1 条**无冲突**：上游本轮未触及本补丁所有权文件（`/api/platform-plugins/**`、`components/{PluginTab,PluginSettingsSection,TabBar,SettingsPanel}.tsx`、`lib/{plugin-registry,plugin-host-bridge,settings-navigation}.ts` 全部零改动；`components/AppShell.tsx` +32/−8 但 `pi-back` hunk 上下文完整）→ 按新基线重生成，hunk 行号随上游 i18n 四包新增键顺移，**语义逐字不变** |
+| 验证 | ① pristine v0.22.0 上按文件名排序**依次** `git apply --check` + `git apply` 全绿（1/1）；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空；③ i18n 键集校验：`Object.keys(enMessages)` ⊆ `en` / `zh-CN` / `zh-TW` / `ko` 各语言包键集 |
+
+## 0.0b v0.21.0 rebase 记录（2026-12-06）
 
 | 项 | 内容 |
 |---|---|
@@ -34,7 +44,7 @@
 |---|---|
 | `0001-sync-daemon-settings-tab` | **2 处上下文漂移，手工重放**：① `lib/i18n/messages/en.ts` 上游把消息拆到 `enMessages`（`enLocale` 引用之）且缩进由 4 空格改为 2 空格，本补丁的 sync 键改插到 `enMessages`；② `zh-CN` / `zh-TW` 上游在插入点前新增了 `settings.discardChanges`。**新增的 26 个 `settings.sync*` 键同步补入上游新语言包 `lib/i18n/messages/ko.ts`** —— 0.21.0 把 i18n 收紧为 `MessageKey = keyof typeof enMessages` + `Record<MessageKey, string>`，缺键会致 `next build` 类型检查与 `registry.test.mjs` 失败。`components/SettingsPanel.tsx` 上游新增 dirty 跟踪与 `motion-*` 类（与本补丁区域不重叠，逐一采纳）；`components/SyncConfig.tsx`（本补丁新建）、`lib/settings-navigation.ts` 上游零改动 |
 
-## 0.0b v0.20.0 rebase 记录（2026-12-01）
+## 0.0c v0.20.0 rebase 记录（2026-12-01）
 
 | 项 | 内容 |
 |---|---|
@@ -50,7 +60,7 @@
 |---|---|
 | `0001-sync-daemon-settings-tab` | 无冲突，按 v0.20.0 重生成（hunk 内容逐字不变，`index` 哈希随上游更新）。上游本轮只改 71 文件，与本补丁同名的只有 `lib/i18n/messages/{en,zh-CN,zh-TW}.ts`（新增 `sidebar.uploadFolder`、`files.rename` 等键，与本补丁的 sync 键**无重叠**）；`components/SettingsPanel.tsx`、`lib/settings-navigation.ts`、`components/SyncConfig.tsx`（本补丁新建）在 v0.19.0→v0.20.0 **零改动** |
 
-## 0.0c v0.19.0 rebase 记录（2026-11-27）
+## 0.0d v0.19.0 rebase 记录（2026-11-27）
 
 | 项 | 内容 |
 |---|---|
@@ -66,7 +76,7 @@
 |---|---|
 | `0001-sync-daemon-settings-tab` | **1 处上下文冲突**，按 v0.19.0 重放：上游重构给 `components/SettingsPanel.tsx` 新增了 `import { HttpProxyForm } from "./HttpProxyForm"`、`readJsonOrThrow`、`errorMessage`，正好插在 `import { McpConfig }` 与 `import { ConfigButton }` 之间，破坏了本补丁首个 hunk 的导入上下文。处置：`git apply --exclude=components/SettingsPanel.tsx` 应用其余部分后，在 v0.19.0 上手工重放该文件的 6 处插入（导入 / `sync` 图标 / `useState` 惰性初值 / 分区枚举 / `setLastSettingsSection` 守卫 / `sectionHost("sync")`）；语义逐字不变 |
 
-## 0.0d v0.18.0 rebase 记录（2026-11-22）
+## 0.0e v0.18.0 rebase 记录（2026-11-22）
 
 | 项 | 内容 |
 |---|---|
@@ -89,9 +99,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 文件 | `patches/v0.21.0/0001-plugin-platform.patch`（UTF-8 / LF） |
+| 文件 | `patches/v0.22.0/0001-plugin-platform.patch`（UTF-8 / LF） |
 | 全局编号 | `P014-1` |
-| 打补丁的上游 | `pi-web` tag **`v0.21.0`**（`0b010e2d`，`Release v0.21.0`） |
+| 打补丁的上游 | `pi-web` tag **`v0.22.0`**（`50ce24a3`，`Release v0.22.0`） |
 | 触及文件 | 新增 `lib/plugin-registry.ts`、`lib/plugin-host-bridge.ts`、`components/PluginTab.tsx`、`components/PluginSettingsSection.tsx`、`app/api/platform-plugins/{route.ts,events/route.ts,[id]/{invoke,ui,config}/route.ts}`；改 `components/AppShell.tsx`（`panelTabs` 增 `kind:"plugin"` 来源）、`components/TabBar.tsx`（`Tab.kind` 增 `plugin`）、`components/SettingsPanel.tsx`（分区注册表化）、`lib/settings-navigation.ts`（`SettingsSection` 放宽为 `内置 \| \`plugin:${string}\``）、`lib/i18n/messages/{en,zh-CN,zh-TW,ko}.ts`（`plugins.*` 7 键） |
 | **触发条件** | 需求 `014-plugin-platform`：pi-web 无 UI 插件插槽（ADR 0008 明确收窄；CONTRIBUTING 拒收 UI slots beyond a web card）。插件平台需要两个槽：右侧面板标签页与设置分区，且设置分区必须能**按插件动态注册**（不能每个插件打一条补丁） |
 | **实施时机** | `scripts/prepare-next.mjs` 阶段 **1b**：`next build` 之前幂等应用，构建成功后 `finally` 自动回退（`../pi-web` 在构建窗口外保持 pristine） |
