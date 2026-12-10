@@ -35,4 +35,5 @@
 | `tsc --noEmit` | ✅ |
 | 补丁 P014-1 apply → 往返 → `next build` → 回退 | ✅ |
 | 单元测试（宿主包） | ✅ |
-| 功能测试（装插件、面板、设置分区、isolated 权限） | ⬜ 待安排 |
+| 功能测试（Windows x64 本机） | ✅ 80/80（单元 56 + 集成 18 + UI 6）；证据 `logs/20261210-1/`（`logs/` 被 .gitignore 忽略，本地留存） |
+| 打包态（asar 内宿主 + `ELECTRON_RUN_AS_NODE`） | ⬜ 需独立机器（本会话自身即 pi-desktop） |
