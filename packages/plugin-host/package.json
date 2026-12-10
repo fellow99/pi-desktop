@@ -1,0 +1,42 @@
+{
+  "name": "@fellow99/pi-desktop-plugin-host",
+  "version": "0.1.0",
+  "description": "Pi Desktop 插件宿主（契约 v1）：manifest 解析 / 配置存储 / 安装注册表 / 网关 / 日志 · CommonJS 产物",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "require": "./dist/manifest.js",
+      "default": "./dist/manifest.js"
+    },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "require": "./dist/ui.js",
+      "default": "./dist/ui.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "pretest": "npm run build",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@fellow99/pi-desktop-plugin-hello",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pi Desktop 示例插件（契约 v1）：面板 + 设置分区 + Node 后端",
+  "PiDesktop": {
+    "contract": 1,
+    "node": "./node.js",
+    "ui": "./ui.js",
+    "slots": ["panel", "settings"],
+    "settings": {
+      "title": "Hello",
+      "fields": [
+        { "key": "greeting", "type": "string", "label": "Greeting", "default": "hello" },
+        { "key": "loud", "type": "boolean", "label": "Loud" },
+        { "key": "token", "type": "password", "label": "Token" }
+      ]
+    },
+    "permissions": ["config.own", "native.notification"],
+    "runtime": "auto"
+  }
+}

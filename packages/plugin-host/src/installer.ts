@@ -1,0 +1,288 @@
+// 安装器：npm / git / 本地目录三种源 + 卸载（默认保留配置，`purge` 显式删除）
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { derivePluginId, resolveManifest, type ResolvedManifest } from "./manifest";
+import { pluginConfigDir, pluginInstallDir, pluginsInstallDir, type PlatformKind } from "./paths";
+import type { PluginRecord } from "./registry";
+
+export type PluginSourceKind = "npm" | "git" | "local";
+
+export interface PluginSource {
+  kind: PluginSourceKind;
+  /** 原始 source 字符串（写进注册表） */
+  raw: string;
+  /** npm 包名 / git url / 本地目录 */
+  target: string;
+  /** npm 版本（无则 null） */
+  version: string | null;
+  /** git ref（无则 null） */
+  ref: string | null;
+}
+
+export type CommandRunner = (command: string, args: string[], options: { cwd?: string }) => Promise<string>;
+
+export interface InstallerOptions {
+  root: string;
+  platform: PlatformKind;
+  supportsIsolated: boolean;
+  onWarn?: (message: string) => void;
+  onLog?: (message: string) => void;
+  /** 测试注入用（默认走原生 npm / git） */
+  runCommand?: CommandRunner;
+}
+
+export interface InstalledPlugin {
+  manifest: ResolvedManifest;
+  record: PluginRecord;
+  /** 插件代码根（manifest.root 相同，npm 安装时为 node_modules/<name>） */
+  installRoot: string;
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
+  return error instanceof Error && "code" in error;
+}
+
+/** 解析 `npm:<spec>` / `git:<url>[@ref]` / 本地路径（含 `file:` 前缀） */
+export function parsePluginSource(source: string): PluginSource {
+  const raw = source.trim();
+  if (raw === "") throw new Error("invalid-plugin-source: 空字符串");
+
+  if (raw.startsWith("npm:")) {
+    const spec = raw.slice("npm:".length).trim();
+    if (spec === "") throw new Error("invalid-plugin-source: npm: 后缺少包名");
+    const parsed = parseNpmSpec(spec);
+    return { kind: "npm", raw, target: parsed.name, version: parsed.version, ref: null };
+  }
+
+  if (raw.startsWith("git:")) {
+    const remainder = raw.slice("git:".length).trim();
+    if (remainder === "") throw new Error("invalid-plugin-source: git: 后缺少仓库地址");
+    const parsed = parseGitSpec(remainder);
+    return { kind: "git", raw, target: parsed.url, version: null, ref: parsed.ref };
+  }
+
+  const localPath = raw.startsWith("file:") ? raw.slice("file:".length).trim() : raw;
+  if (localPath === "") throw new Error("invalid-plugin-source: file: 后缺少路径");
+  return { kind: "local", raw, target: localPath, version: null, ref: null };
+}
+
+function parseNpmSpec(spec: string): { name: string; version: string | null } {
+  if (spec.startsWith("@")) {
+    const slash = spec.indexOf("/");
+    if (slash <= 1) throw new Error(`invalid-plugin-source: 无法识别 scoped 包名 ${spec}`);
+    const at = spec.indexOf("@", slash);
+    if (at < 0) return { name: spec, version: null };
+    return { name: spec.slice(0, at), version: spec.slice(at + 1) || null };
+  }
+  const at = spec.indexOf("@");
+  if (at <= 0) return { name: spec, version: null };
+  return { name: spec.slice(0, at), version: spec.slice(at + 1) || null };
+}
+
+function parseGitSpec(specifier: string): { url: string; ref: string | null } {
+  const hashIndex = specifier.indexOf("#");
+  if (hashIndex > 0) {
+    const ref = specifier.slice(hashIndex + 1).trim();
+    return { url: specifier.slice(0, hashIndex), ref: ref === "" ? null : ref };
+  }
+  const lastSlash = Math.max(specifier.lastIndexOf("/"), specifier.lastIndexOf(":"));
+  const at = specifier.lastIndexOf("@");
+  if (at > lastSlash) {
+    const ref = specifier.slice(at + 1).trim();
+    return { url: specifier.slice(0, at), ref: ref === "" ? null : ref };
+  }
+  return { url: specifier, ref: null };
+}
+
+/** 默认命令执行器（原生 npm / git，不内嵌运行时） */
+function runCommandDefault(command: string, args: string[], options: { cwd?: string }): Promise<string> {
+  return new Promise<string>((resolvePromise, rejectPromise) => {
+    execFile(
+      command,
+      args,
+      { cwd: options.cwd, env: process.env, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+      (error, stdout, stderr) => {
+        if (error) {
+          const tail = stderr.trim().split("\n").slice(-5).join("\n");
+          rejectPromise(
+            new Error(`command_failed: ${command} ${args.join(" ")}: ${error.message}${tail ? `\n${tail}` : ""}`),
+          );
+          return;
+        }
+        resolvePromise(stdout);
+      },
+    );
+  });
+}
+
+/** 读取插件包根的 package.json 文本（缺失时给可读错误） */
+export async function readPluginPackageJson(installRoot: string): Promise<string> {
+  const filePath = join(installRoot, "package.json");
+  try {
+    return await readFile(filePath, "utf8");
+  } catch (error) {
+    throw new Error(`plugin_package_json_unreadable: ${filePath}: ${describeError(error)}`);
+  }
+}
+
+/** 解析注册表条目对应的插件代码根（npm → node_modules/<name>；git → 安装目录；本地 → 源目录） */
+export function resolveInstallRoot(configRoot: string, record: PluginRecord): string {
+  if (record.source.startsWith("npm:")) {
+    return join(pluginInstallDir(configRoot, record.id), "node_modules", record.name);
+  }
+  if (record.source.startsWith("git:")) return pluginInstallDir(configRoot, record.id);
+  return resolve(record.source);
+}
+
+function hashManifest(pkgJsonText: string): string {
+  return createHash("sha256").update(pkgJsonText, "utf8").digest("hex");
+}
+
+/**
+ * 安装插件：解析源 → 拉取（npm/git）/ 校验本地目录 → 校验 manifest → 返回待写入注册表的记录。
+ * manifest 不合格一律抛 `install_rejected: <reason>`（安装即拒，不留半成品）。
+ */
+export async function installPlugin(options: InstallerOptions, source: string): Promise<InstalledPlugin> {
+  const run = options.runCommand ?? runCommandDefault;
+  const warn = options.onWarn ?? (() => undefined);
+  const parsed = parsePluginSource(source);
+
+  let installRoot: string;
+  let cleanupOnFailure: string | null = null;
+
+  if (parsed.kind === "local") {
+    const target = resolve(parsed.target);
+    let targetStats;
+    try {
+      targetStats = await stat(target);
+    } catch (error) {
+      throw new Error(`install_rejected: 本地路径不可用 ${target}: ${describeError(error)}`);
+    }
+    if (!targetStats.isDirectory()) throw new Error(`install_rejected: 本地路径不是目录 ${target}`);
+    installRoot = target;
+  } else if (parsed.kind === "npm") {
+    const pluginId = derivePluginId(parsed.target);
+    const targetDir = pluginInstallDir(options.root, pluginId);
+    await rm(targetDir, { recursive: true, force: true });
+    await mkdir(targetDir, { recursive: true });
+    const specifier = parsed.version ? `${parsed.target}@${parsed.version}` : parsed.target;
+    options.onLog?.(`installer: npm install ${specifier} -> ${targetDir}`);
+    try {
+      await run(
+        "npm",
+        [
+          "install",
+          "--prefix",
+          targetDir,
+          "--no-audit",
+          "--no-fund",
+          "--omit=dev",
+          "--install-strategy=nested",
+          specifier,
+        ],
+        { cwd: targetDir },
+      );
+    } catch (error) {
+      await rm(targetDir, { recursive: true, force: true });
+      throw new Error(`install_rejected: npm 安装失败（${describeError(error)}）`);
+    }
+    installRoot = join(targetDir, "node_modules", parsed.target);
+    cleanupOnFailure = targetDir;
+  } else {
+    await mkdir(pluginsInstallDir(options.root), { recursive: true });
+    const tempDir = join(pluginsInstallDir(options.root), `.tmp-${process.pid}-${Date.now()}`);
+    const args = ["clone", "--depth", "1"];
+    if (parsed.ref) args.push("--branch", parsed.ref);
+    args.push(parsed.target, tempDir);
+    options.onLog?.(`installer: git clone ${parsed.target} -> ${tempDir}`);
+    try {
+      await run("git", args, { cwd: pluginsInstallDir(options.root) });
+    } catch (error) {
+      await rm(tempDir, { recursive: true, force: true });
+      throw new Error(`install_rejected: git 克隆失败（${describeError(error)}）`);
+    }
+    const clonedText = await readPluginPackageJson(tempDir).catch(async (error: unknown) => {
+      await rm(tempDir, { recursive: true, force: true });
+      throw error;
+    });
+    const clonedResolved = resolveManifest(tempDir, clonedText);
+    if (!clonedResolved.ok) {
+      await rm(tempDir, { recursive: true, force: true });
+      throw new Error(`install_rejected: ${clonedResolved.reason}`);
+    }
+    const finalDir = pluginInstallDir(options.root, clonedResolved.manifest.id);
+    await rm(finalDir, { recursive: true, force: true });
+    await rename(tempDir, finalDir);
+    installRoot = finalDir;
+    cleanupOnFailure = finalDir;
+  }
+
+  try {
+    const pkgJsonText = await readPluginPackageJson(installRoot);
+    const resolved = resolveManifest(installRoot, pkgJsonText);
+    if (!resolved.ok) throw new Error(`install_rejected: ${resolved.reason}`);
+    for (const warning of resolved.warnings) warn(`install ${resolved.manifest.id}: ${warning}`);
+    if (parsed.kind === "npm") {
+      const expectedVersion = parsed.version;
+      if (expectedVersion) {
+        warn(`install ${resolved.manifest.id}: 已安装版本 ${resolved.manifest.version}（请求 ${expectedVersion}）`);
+      }
+    }
+    const record: PluginRecord = {
+      id: resolved.manifest.id,
+      name: resolved.manifest.name,
+      source: parsed.kind === "local" ? resolve(parsed.target) : parsed.raw,
+      version: resolved.manifest.version,
+      enabled: true,
+      runtime: resolved.manifest.runtime,
+      installedAt: new Date().toISOString(),
+      manifestHash: hashManifest(pkgJsonText),
+    };
+    if (!options.supportsIsolated && resolved.manifest.runtime === "isolated") {
+      warn(`install ${resolved.manifest.id}: 本端不支持 isolated，运行时会降级为 inprocess`);
+    }
+    return { manifest: resolved.manifest, record, installRoot };
+  } catch (error) {
+    if (cleanupOnFailure) await rm(cleanupOnFailure, { recursive: true, force: true });
+    throw error instanceof Error ? error : new Error(`install_rejected: ${describeError(error)}`);
+  }
+}
+
+/** 只删受管安装目录（npm/git）；本地源目录永不删除 */
+export async function removePluginInstall(options: InstallerOptions, record: PluginRecord): Promise<void> {
+  if (!isManagedSource(record.source)) return;
+  const targetDir = pluginInstallDir(options.root, record.id);
+  try {
+    await rm(targetDir, { recursive: true, force: true });
+  } catch (error) {
+    if (isErrnoException(error) && error.code === "ENOENT") return;
+    throw new Error(`uninstall_failed: ${targetDir}: ${describeError(error)}`);
+  }
+}
+
+/** 卸载：删代码；`purge: true` 才删 `<configRoot>/plugins/<id>/`（默认保留配置与数据） */
+export async function uninstallPlugin(
+  options: InstallerOptions,
+  record: PluginRecord,
+  uninstallOptions: { purge?: boolean } = {},
+): Promise<void> {
+  await removePluginInstall(options, record);
+  if (uninstallOptions.purge === true) {
+    const configDir = pluginConfigDir(options.root, record.id);
+    try {
+      await rm(configDir, { recursive: true, force: true });
+    } catch (error) {
+      throw new Error(`uninstall_failed: ${configDir}: ${describeError(error)}`);
+    }
+  }
+}
+
+function isManagedSource(source: string): boolean {
+  return source.startsWith("npm:") || source.startsWith("git:");
+}

@@ -1,0 +1,5 @@
+# 依赖（四端以 file: 兄弟路径依赖，本包自身不装运行时依赖）
+node_modules/
+
+# TypeScript 增量构建信息
+*.tsbuildinfo
