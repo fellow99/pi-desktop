@@ -128,7 +128,12 @@ export type {
   PluginHostAPI,
   PluginNativeApi,
   PluginPiwebApi,
+  PluginSpawnApi,
+  PluginSpawnedProcess,
   PluginGateway,
+  SpawnNodeExecutor,
+  SpawnNodeOptions,
+  SpawnedProcessLike,
   WorkerTransport,
   WorkerTransportKind,
 } from "./gateway";

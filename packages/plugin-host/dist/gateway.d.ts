@@ -51,6 +51,36 @@ export interface PluginEventsApi {
 export interface PluginPiwebApi {
     fetch(path: string, init?: RequestInit): Promise<Response>;
 }
+/** spawn.node 的选项（v1：仅 argv 数组，无 shell） */
+export interface SpawnNodeOptions {
+    env?: Record<string, string | undefined>;
+    cwd?: string;
+}
+/** 壳注入的 spawn 执行器返回的进程句柄（宿主侧包装后交给插件） */
+export interface SpawnedProcessLike {
+    readonly pid: number;
+    onOutput(handler: (chunk: string) => void): void;
+    onExit(handler: (info: {
+        code: number | null;
+        signal: string | null;
+    }) => void): void;
+    kill(signal?: NodeJS.Signals): void;
+}
+/** 壳注入的 spawn 执行器（Electron 主进程用 utilityProcess 包装；测试可注入 child_process 版） */
+export type SpawnNodeExecutor = (args: string[], opts?: SpawnNodeOptions) => Promise<SpawnedProcessLike>;
+/** 插件侧看到的被拉起进程句柄（跨模式代理） */
+export interface PluginSpawnedProcess {
+    readonly pid: number;
+    output(): Promise<string>;
+    kill(): Promise<void>;
+    onExit(handler: (info: {
+        code: number | null;
+        signal: string | null;
+    }) => void): () => void;
+}
+export interface PluginSpawnApi {
+    node(args: string[], opts?: SpawnNodeOptions): Promise<PluginSpawnedProcess>;
+}
 /** 插件 Node 入口收到的 host 对象（两种运行模式逐字相同） */
 export interface PluginHostAPI {
     readonly manifest: ResolvedManifest;
@@ -59,6 +89,9 @@ export interface PluginHostAPI {
     readonly events: PluginEventsApi;
     readonly native: PluginNativeApi;
     readonly piweb: PluginPiwebApi;
+    /** 内嵌 pi-web 同源基址（如 http://127.0.0.1:<port>；只读启动期常量，非能力调用，无权限门槛） */
+    readonly piwebBaseUrl: string;
+    readonly spawn: PluginSpawnApi;
     readonly onShutdown: (handler: () => void | Promise<void>) => void;
 }
 export type GatewayControlType = "ready" | "shutdown" | "log" | "error" | "ping";
@@ -144,6 +177,8 @@ export declare function loadPluginModule(entryPath: string): Promise<unknown>;
 export interface GatewayCommonOptions {
     pluginId: string;
     manifest: ResolvedManifest;
+    /** 内嵌 pi-web 同源基址（传给插件 host.piwebBaseUrl；isolated 时随 worker 握手注入） */
+    piwebBaseUrl: string;
     entryPath: string;
     handlers: GatewayHostHandlers;
     permissions: readonly Permission[];
@@ -153,6 +188,8 @@ export interface GatewayCommonOptions {
     onLog: (level: LogLevel, message: string, data?: unknown) => void;
     /** 宿主级告警 */
     onWarn: (message: string) => void;
+    /** 可选：spawn 执行器（仅 Electron 端注入；缺失时 spawn.node 报 capability_unavailable） */
+    spawnNode?: SpawnNodeExecutor;
 }
 export interface PluginGateway {
     readonly mode: GatewayMode;
@@ -173,6 +210,8 @@ export interface InProcessGatewayOptions extends GatewayCommonOptions {
 export declare function createInProcessGateway(options: InProcessGatewayOptions): PluginGateway;
 export interface GatewayWorkerBoot {
     protocolVersion: number;
+    /** 内嵌 pi-web 同源基址（启动期常量，随握手注入 worker，无需占用网关 method 空间） */
+    piwebBaseUrl: string;
     pluginId: string;
     entryUrl: string;
     requestTimeoutMs: number;

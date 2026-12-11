@@ -27,6 +27,7 @@ exports.PLUGIN_PERMISSIONS = [
     "fs.write",
     "net.outbound",
     "config.own",
+    "spawn.node",
 ];
 /** 结构查询辅助：unknown → Record<string, unknown> */
 function isRecord(value) {

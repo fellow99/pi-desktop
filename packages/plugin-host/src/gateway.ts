@@ -62,6 +62,35 @@ export interface PluginPiwebApi {
   fetch(path: string, init?: RequestInit): Promise<Response>;
 }
 
+/** spawn.node 的选项（v1：仅 argv 数组，无 shell） */
+export interface SpawnNodeOptions {
+  env?: Record<string, string | undefined>;
+  cwd?: string;
+}
+
+/** 壳注入的 spawn 执行器返回的进程句柄（宿主侧包装后交给插件） */
+export interface SpawnedProcessLike {
+  readonly pid: number;
+  onOutput(handler: (chunk: string) => void): void;
+  onExit(handler: (info: { code: number | null; signal: string | null }) => void): void;
+  kill(signal?: NodeJS.Signals): void;
+}
+
+/** 壳注入的 spawn 执行器（Electron 主进程用 utilityProcess 包装；测试可注入 child_process 版） */
+export type SpawnNodeExecutor = (args: string[], opts?: SpawnNodeOptions) => Promise<SpawnedProcessLike>;
+
+/** 插件侧看到的被拉起进程句柄（跨模式代理） */
+export interface PluginSpawnedProcess {
+  readonly pid: number;
+  output(): Promise<string>;
+  kill(): Promise<void>;
+  onExit(handler: (info: { code: number | null; signal: string | null }) => void): () => void;
+}
+
+export interface PluginSpawnApi {
+  node(args: string[], opts?: SpawnNodeOptions): Promise<PluginSpawnedProcess>;
+}
+
 /** 插件 Node 入口收到的 host 对象（两种运行模式逐字相同） */
 export interface PluginHostAPI {
   readonly manifest: ResolvedManifest;
@@ -70,6 +99,9 @@ export interface PluginHostAPI {
   readonly events: PluginEventsApi;
   readonly native: PluginNativeApi;
   readonly piweb: PluginPiwebApi;
+  /** 内嵌 pi-web 同源基址（如 http://127.0.0.1:<port>；只读启动期常量，非能力调用，无权限门槛） */
+  readonly piwebBaseUrl: string;
+  readonly spawn: PluginSpawnApi;
   readonly onShutdown: (handler: () => void | Promise<void>) => void;
 }
 
@@ -110,6 +142,7 @@ const METHOD_PERMISSION_RULES: readonly MethodPermissionRule[] = [
   { prefix: "fs.write", permission: "fs.write" },
   { prefix: "fs.read", permission: "fs.read" },
   { prefix: "net.", permission: "net.outbound" },
+  { prefix: "spawn.", permission: "spawn.node" },
   { prefix: "config.", permission: "config.own" },
 ];
 
@@ -458,6 +491,8 @@ function readDefaultExport(moduleValue: unknown): unknown {
 export interface GatewayCommonOptions {
   pluginId: string;
   manifest: ResolvedManifest;
+  /** 内嵌 pi-web 同源基址（传给插件 host.piwebBaseUrl；isolated 时随 worker 握手注入） */
+  piwebBaseUrl: string;
   entryPath: string;
   handlers: GatewayHostHandlers;
   permissions: readonly Permission[];
@@ -467,6 +502,8 @@ export interface GatewayCommonOptions {
   onLog: (level: LogLevel, message: string, data?: unknown) => void;
   /** 宿主级告警 */
   onWarn: (message: string) => void;
+  /** 可选：spawn 执行器（仅 Electron 端注入；缺失时 spawn.node 报 capability_unavailable） */
+  spawnNode?: SpawnNodeExecutor;
 }
 
 export interface PluginGateway {
@@ -558,6 +595,7 @@ export function createInProcessGateway(options: InProcessGatewayOptions): Plugin
 
   const api: PluginHostAPI = {
     manifest: options.manifest,
+    piwebBaseUrl: options.piwebBaseUrl,
     log: (level: LogLevel, message: string, data?: unknown) => {
       options.onLog(level, message, data);
     },
@@ -610,6 +648,34 @@ export function createInProcessGateway(options: InProcessGatewayOptions): Plugin
         const headers = isRecord(payload["headers"]) ? (payload["headers"] as Record<string, string>) : {};
         const body = typeof payload["body"] === "string" ? payload["body"] : "";
         return new Response(body, { status, headers });
+      },
+    },
+    spawn: {
+      async node(args: string[], opts?: SpawnNodeOptions): Promise<PluginSpawnedProcess> {
+        // 与 isolated 同构：经宿主 handleCapability（跟踪输出 / 退出事件 / 停用 kill），
+        // 权限过滤与告警口径也随 callHost 统一。
+        const payload = await callHost("spawn.node", { args, opts });
+        const pid = isRecord(payload) && typeof payload["pid"] === "number" ? payload["pid"] : 0;
+        return {
+          pid,
+          async output(): Promise<string> {
+            const out = await callHost("spawn.output", { pid });
+            return typeof out === "string" ? out : "";
+          },
+          async kill(): Promise<void> {
+            await callHost("spawn.kill", { pid });
+          },
+          onExit(handler) {
+            return bus.on("spawn:exit", (data) => {
+              if (isRecord(data) && data["pid"] === pid) {
+                handler({
+                  code: typeof data["code"] === "number" ? data["code"] : null,
+                  signal: typeof data["signal"] === "string" ? data["signal"] : null,
+                });
+              }
+            });
+          },
+        };
       },
     },
     onShutdown: (handler: () => void | Promise<void>) => {
@@ -684,6 +750,8 @@ export function createInProcessGateway(options: InProcessGatewayOptions): Plugin
 
 export interface GatewayWorkerBoot {
   protocolVersion: number;
+  /** 内嵌 pi-web 同源基址（启动期常量，随握手注入 worker，无需占用网关 method 空间） */
+  piwebBaseUrl: string;
   pluginId: string;
   entryUrl: string;
   requestTimeoutMs: number;
@@ -786,6 +854,13 @@ let shuttingDown = false;
 function describe(error) {
   if (error instanceof Error) return error.message;
   return String(error);
+}
+
+function checkSpawnArgs(args) {
+  if (!Array.isArray(args) || args.some((item) => typeof item !== "string")) {
+    throw new Error("invalid_params: spawn.node.args 必须是字符串数组（无 shell）");
+  }
+  return args;
 }
 
 function send(message) {
@@ -913,6 +988,7 @@ function normalizeInit(init) {
 
 const api = {
   manifest: BOOT.manifest,
+  piwebBaseUrl: BOOT.piwebBaseUrl,
   log(level, message, data) {
     send({ type: "log", level: String(level), message: String(message), data: data });
   },
@@ -962,6 +1038,23 @@ const api = {
       const status = payload && typeof payload.status === "number" ? payload.status : 200;
       const headers = payload && payload.headers ? payload.headers : {};
       return new Response(body, { status: status, headers: headers });
+    }
+  },
+  spawn: {
+    async node(args, opts) {
+      const checked = checkSpawnArgs(args);
+      const result = await request("spawn.node", { args: checked, opts: opts });
+      const pid = result && typeof result.pid === "number" ? result.pid : 0;
+      return {
+        pid: pid,
+        output() { return request("spawn.output", { pid: pid }); },
+        kill() { return request("spawn.kill", { pid: pid }); },
+        onExit(handler) {
+          return api.events.on("spawn:exit", (data) => {
+            if (data && data.pid === pid) handler(data);
+          });
+        }
+      };
     }
   },
   onShutdown(handler) {
@@ -1159,6 +1252,7 @@ export function createIsolatedGateway(options: IsolatedGatewayOptions): PluginGa
       const boot: GatewayWorkerBoot = {
         protocolVersion: GATEWAY_PROTOCOL_VERSION,
         pluginId: options.pluginId,
+        piwebBaseUrl: options.piwebBaseUrl,
         entryUrl: pathToFileURL(options.entryPath).href,
         requestTimeoutMs,
         shutdownTimeoutMs,

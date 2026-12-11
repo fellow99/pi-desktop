@@ -77,6 +77,10 @@ const host = createPluginHost({
     openPath: (p) => shell.openPath(p),
   },
   isolatedSpawn: (scriptPath) => utilityProcess.fork(scriptPath), // 推荐注入；不注入则自动探测
+  // spawn.node 执行器（Electron 端推荐注入；ark/android 不注入 → 插件侧报 capability_unavailable）：
+  // 拉起独立 Node 子进程用 utilityProcess wrapper，不要再 fork(process.execPath, { ELECTRON_RUN_AS_NODE })
+  // —— Electron 28+ 已移除该 env（43.7.9 实测失效，见 README §4 R2 验证结论）。
+  spawnNode: async (args, opts) => { /* 返回 { pid, onOutput, onExit, kill } */ },
   onWarn: (message) => log.warn(message),
 });
 
@@ -137,6 +141,7 @@ export default function mount(el, ctx) {
 | `agentdir.write*` | `agentdir.write` | v1 返回 `capability_unavailable` |
 | `fs.read*` / `fs.write*` | `fs.read` / `fs.write` | 钉在 `<configRoot>/plugins/<id>/data/` |
 | `net.*` | `net.outbound` | v1 不代发（插件自行出网） |
+| `spawn.*` | `spawn.node` | `spawn.node`（argv 数组拉起独立进程，句柄 `{pid, output(), kill(), onExit()}`；`spawn.output` / `spawn.kill` 按 pid 寻址） |
 | `config.*` | `config.own`（**恒授予**） | `config.get` / `config.set` / `config.secret` |
 | `log.*` / `events.*` | 恒允许 | `log.write` / 事件总线 |
 
@@ -146,7 +151,7 @@ export default function mount(el, ctx) {
 
 | | `inprocess` | `isolated` |
 |---|---|---|
-| 支持端 | 四端全部 | desktop / hos（Electron `utilityProcess.fork`，退路 `fork(process.execPath, {ELECTRON_RUN_AS_NODE:"1"})`） |
+| 支持端 | 四端全部 | desktop / hos（Electron `utilityProcess.fork`；`ELECTRON_RUN_AS_NODE` fork 退路已随 Electron 28 移除，实测失效，见 §4 末尾 R2 结论） |
 | 权限强制 | **不强制**：只做申报 / 展示 / 告警（同进程插件可 `require("node:fs")`） | **硬拒**：网关按 manifest `permissions` 过滤，未申报 → `permission_denied` + WARN |
 | 崩溃隔离 | 无（插件抛错被宿主 try/catch 包住，死循环会卡住该 Node 线程） | 有（子进程退出 → `plugin_exited` 告警，不影响主进程） |
 | 通信 | 直接函数调用 | JSON-RPC over IPC，协议形状 `{id,method,params}` / `{id,result}` / `{id,error}` / `{channel,data}`；传输**探测**：有 `process.parentPort`（Electron `utilityProcess`）就用 `parentPort.postMessage` / `on("message", e => e.data)`，否则用 `process.send` / `process.on("message")`（`child_process.fork` 退路） |
@@ -156,6 +161,13 @@ export default function mount(el, ctx) {
 （`runtime_downgraded: …`）；`list()` 的 `mode` 返回实际生效模式。
 
 > 诚实声明：`inprocess` 下权限声明不可强制执行。安装第三方插件等同执行本机代码（与 pi 扩展同一信任模型）。
+>
+> **R2 验证结论（ELECTRON_RUN_AS_NODE 退路，2026-12-11 桌面真机 spike，Electron 43.7.9）**：
+> `fork/spawn(process.execPath, [script], { env: { ELECTRON_RUN_AS_NODE: '1' } })` **不可用**——
+> spawn 出的进程仍带 electron 运行时特征（`process.versions.electron` 存在）。Electron 自 28 起移除该 env
+> （22 起弃用），desktop / hos 均受影响。独立 Node 子进程统一走宿主注入的 utilityProcess wrapper
+> （`host.spawn.node`）。拉起的子进程是「Electron 味 Node」（无 GUI、不参与单实例锁），对纯 Node 代码
+> 是超集可用；依赖纯 Node ABI 原生模块或检查 `process.versions.electron` 的代码需自行适配。
 
 ---
 

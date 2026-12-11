@@ -2,7 +2,7 @@
 export declare const SUPPORTED_CONTRACT = 1;
 export type PluginSlot = "panel" | "settings";
 export type PluginRuntime = "auto" | "inprocess" | "isolated";
-export type Permission = "native.dialog" | "native.notification" | "native.clipboard" | "native.shell-open" | "native.window" | "piweb.api" | "agentdir.read" | "agentdir.write" | "fs.read" | "fs.write" | "net.outbound" | "config.own";
+export type Permission = "native.dialog" | "native.notification" | "native.clipboard" | "native.shell-open" | "native.window" | "piweb.api" | "agentdir.read" | "agentdir.write" | "fs.read" | "fs.write" | "net.outbound" | "config.own" | "spawn.node";
 export type FieldType = "string" | "number" | "boolean" | "select" | "password";
 export interface PluginField {
     key: string;

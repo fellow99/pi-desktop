@@ -1,4 +1,4 @@
-import { type GatewayMode, type NativeBridge } from "./gateway";
+import { type GatewayMode, type NativeBridge, type SpawnNodeExecutor } from "./gateway";
 import { type Permission, type PluginRuntime, type PluginSettingsSpec, type PluginSlot } from "./manifest";
 import { type PlatformKind } from "./paths";
 /** UI 模块供给上限（契约 FR-014-033） */
@@ -69,6 +69,8 @@ export interface CreatePluginHostOptions {
     native: NativeBridge;
     /** 可选：注入 isolated spawn（Electron 主进程推荐注入 utilityProcess.fork 包装） */
     isolatedSpawn?: (scriptPath: string) => unknown;
+    /** 可选：注入 spawn 执行器（Electron 端用 utilityProcess 包装；ark/android 不注入 → spawn.node 报 capability_unavailable） */
+    spawnNode?: SpawnNodeExecutor;
     onWarn?: (message: string) => void;
 }
 export interface PluginHostConfigApi {

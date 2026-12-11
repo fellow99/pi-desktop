@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import pluginHost from "../dist/index.js";
 
@@ -29,7 +30,7 @@ async function makeTempDir(prefix) {
 async function waitFor(predicate, timeoutMs = 8000, intervalMs = 20) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (predicate()) return;
+    if (await predicate()) return;
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
   throw new Error("waitFor timeout");
@@ -97,6 +98,11 @@ test("TC-U012 filterByPermissions：未申报的能力被拒绝，log/events 恒
     reason: 'permission_denied: "fs.write" requires "fs.write"',
   });
   assert.deepEqual(filterByPermissions("net.fetch", ["net.outbound"]), { allowed: true });
+  assert.deepEqual(filterByPermissions("spawn.node", ["spawn.node"]), { allowed: true });
+  assert.deepEqual(filterByPermissions("spawn.node", ["config.own"]), {
+    allowed: false,
+    reason: 'permission_denied: "spawn.node" requires "spawn.node"',
+  });
   assert.deepEqual(filterByPermissions("config.get", ["config.own"]), { allowed: true });
   assert.deepEqual(filterByPermissions("log.write", []), { allowed: true });
   assert.deepEqual(filterByPermissions("events.emit", []), { allowed: true });
@@ -337,6 +343,9 @@ test("TC-I001/TC-I002/TC-I004/TC-I008 hello-plugin inprocess：invoke / 事件 /
     // TC-I001 invoke echo 返回同参
     assert.deepEqual(await host.invoke(HELLO_ID, "echo", { a: [1, 2], s: "x" }), { a: [1, 2], s: "x" });
 
+    // R1：插件可读内嵌 pi-web 基址（inprocess）
+    assert.deepEqual(await host.invoke(HELLO_ID, "piwebBase"), { piwebBaseUrl: "http://127.0.0.1:9" });
+
     const greet = await host.invoke(HELLO_ID, "greet", { name: "pi" });
     assert.equal(greet.text, "hello, pi!");
     assert.equal(greet.greeting, "hello");
@@ -402,6 +411,9 @@ test("TC-I003 hello-plugin isolated：echo + config.set/get 与 inprocess 一致
     assert.equal(view.status, "running");
 
     assert.deepEqual(await host.invoke(HELLO_ID, "echo", { a: 1 }), { a: 1 });
+
+    // R1：isolated 下基址同样可达（经 worker 握手注入，非网关 method）
+    assert.deepEqual(await host.invoke(HELLO_ID, "piwebBase"), { piwebBaseUrl: "http://127.0.0.1:9" });
 
     await host.config.set(HELLO_ID, { greeting: "hey", loud: true });
     assert.deepEqual(await host.config.get(HELLO_ID), { greeting: "hey", loud: true });
@@ -503,5 +515,227 @@ test("宿主：readUiModule 拒绝越界与非法扩展名；未知插件报 plu
     await host.stop();
     await fs.rm(home, { recursive: true, force: true });
     await fs.rm(pluginDir, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// R2 / spawn.node（20261211 插件平台反向需求）：双模式等价 + 权限硬拒 + 停用清理
+// ---------------------------------------------------------------------------
+
+const SPAWN_PLUGIN_NODE = `export default async function (host) {
+  const { fileURLToPath } = await import("node:url");
+  const entry = fileURLToPath(new URL("./child.js", import.meta.url));
+  let current = null;
+  let exitInfo = null;
+  host.events.on("ui:spawn", async () => {
+    const proc = await host.spawn.node([entry]);
+    current = proc;
+    return { pid: proc.pid };
+  });
+  host.events.on("ui:spawnOutput", async () => {
+    const out = await current.output();
+    return { output: out };
+  });
+  host.events.on("ui:spawnKill", async () => {
+    await current.kill();
+    return { killed: true };
+  });
+  host.events.on("ui:spawnExited", async () => {
+    if (exitInfo) return exitInfo;
+    const info = await new Promise((resolve) => {
+      current.onExit((value) => resolve(value));
+      setTimeout(() => resolve(null), 3000);
+    });
+    exitInfo = info;
+    return info;
+  });
+}
+`;
+
+const SPAWN_PLUGIN_CHILD = `let n = 0;
+setInterval(() => { console.log("tick " + (++n)); }, 40);
+`;
+
+async function makeSpawnPlugin(baseDir, permissions) {
+  const pluginDir = await makeTempDir("pi-spawn-plugin-");
+  await fs.writeFile(
+    path.join(pluginDir, "package.json"),
+    JSON.stringify(
+      {
+        name: "spawn-plugin",
+        version: "0.0.1",
+        type: "module",
+        PiDesktop: { contract: 1, node: "./node.js", permissions },
+      },
+      null,
+      2,
+    ),
+    "utf8",
+  );
+  await fs.writeFile(path.join(pluginDir, "node.js"), SPAWN_PLUGIN_NODE, "utf8");
+  await fs.writeFile(path.join(pluginDir, "child.js"), SPAWN_PLUGIN_CHILD, "utf8");
+  return pluginDir;
+}
+
+/** 测试注入的 spawn 执行器：本机 node 拉起长驻脚本（记录子进程供断言清理） */
+function makeSpawnExecutor() {
+  const children = [];
+  const executor = async (args) => {
+    const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+    children.push(child);
+    return {
+      pid: child.pid,
+      onOutput(handler) {
+        child.stdout.on("data", (chunk) => handler(chunk.toString("utf8")));
+        child.stderr.on("data", (chunk) => handler(chunk.toString("utf8")));
+      },
+      onExit(handler) {
+        child.on("exit", (code, signal) => handler({ code, signal: signal ?? null }));
+      },
+      kill(signal) {
+        child.kill(signal);
+      },
+    };
+  };
+  return { executor, children };
+}
+
+test("TC-016 spawn.node：inprocess 双模式等价（拉起 / 输出 / kill / 退出事件 / 宿主停用清理）", async () => {
+  const home = await makeTempDir("pi-spawn-inproc-");
+  const pluginDir = await makeSpawnPlugin(home, ["spawn.node"]);
+  const { executor, children } = makeSpawnExecutor();
+  const warnings = [];
+  const host = createPluginHost({
+    platform: "desktop",
+    home,
+    agentDir: path.join(home, "agent"),
+    piWebBaseUrl: "http://127.0.0.1:9",
+    supportsIsolated: false,
+    native: {},
+    spawnNode: executor,
+    onWarn: (message) => warnings.push(message),
+  });
+
+  try {
+    await host.start();
+    await host.install(pluginDir);
+    assert.equal((await host.list()).find((entry) => entry.id === "spawn-plugin").status, "running");
+
+    // 拉起：pid 可用
+    const spawned = await host.invoke("spawn-plugin", "spawn");
+    assert.ok(spawned.pid > 0);
+
+    // 输出采集（轮询直到出现 tick）
+    await waitFor(async () => {
+      const result = await host.invoke("spawn-plugin", "spawnOutput");
+      return typeof result.output === "string" && result.output.includes("tick ");
+    });
+    const output = await host.invoke("spawn-plugin", "spawnOutput");
+    assert.match(output.output, /tick \d+/);
+
+    // kill → 退出事件带 signal
+    await host.invoke("spawn-plugin", "spawnKill");
+    const exited = await host.invoke("spawn-plugin", "spawnExited");
+    assert.equal(exited.signal, "SIGTERM");
+  } finally {
+    // 再拉起一个，宿主 stop 时必须 kill（FR-014-014 同口径：无残留子进程）
+    const second = await host.invoke("spawn-plugin", "spawn").catch(() => null);
+    if (second) {
+      const last = children[children.length - 1];
+      await host.stop();
+      await waitFor(() => last.signalCode !== null || last.exitCode !== null);
+      assert.equal(last.signalCode, "SIGTERM");
+    } else {
+      await host.stop();
+    }
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("TC-016b spawn.node：isolated 下等价（pid/输出/kill 经网关往返）", async () => {
+  const home = await makeTempDir("pi-spawn-isolated-");
+  const pluginDir = await makeSpawnPlugin(home, ["spawn.node"]);
+  const { executor } = makeSpawnExecutor();
+  const host = createPluginHost({
+    platform: "desktop",
+    home,
+    agentDir: path.join(home, "agent"),
+    piWebBaseUrl: "http://127.0.0.1:9",
+    supportsIsolated: true,
+    native: {},
+    spawnNode: executor,
+    onWarn: (message) => undefined,
+  });
+
+  try {
+    await host.start();
+    await host.install(pluginDir);
+    const view = (await host.list()).find((entry) => entry.id === "spawn-plugin");
+    assert.equal(view.mode, "isolated");
+    assert.equal(view.status, "running");
+
+    const spawned = await host.invoke("spawn-plugin", "spawn");
+    assert.ok(spawned.pid > 0);
+    await waitFor(async () => {
+      const result = await host.invoke("spawn-plugin", "spawnOutput");
+      return typeof result.output === "string" && result.output.includes("tick ");
+    });
+    await host.invoke("spawn-plugin", "spawnKill");
+    const exited = await host.invoke("spawn-plugin", "spawnExited");
+    assert.equal(exited.signal, "SIGTERM");
+  } finally {
+    await host.stop();
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("TC-017 spawn.node 未申报权限：isolated 硬拒 permission_denied + WARN", async () => {
+  const home = await makeTempDir("pi-spawn-denied-");
+  const pluginDir = await makeSpawnPlugin(home, []);
+  const { executor } = makeSpawnExecutor();
+  const warnings = [];
+  const host = createPluginHost({
+    platform: "desktop",
+    home,
+    agentDir: path.join(home, "agent"),
+    piWebBaseUrl: "http://127.0.0.1:9",
+    supportsIsolated: true,
+    native: {},
+    spawnNode: executor,
+    onWarn: (message) => warnings.push(message),
+  });
+
+  try {
+    await host.start();
+    await host.install(pluginDir);
+    await assert.rejects(() => host.invoke("spawn-plugin", "spawn"), /permission_denied/);
+    assert.ok(warnings.some((message) => message.includes("permission_denied")));
+  } finally {
+    await host.stop();
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
+test("TC-018 spawn.node：宿主未注入执行器 → capability_unavailable（ark/android 口径）", async () => {
+  const home = await makeTempDir("pi-spawn-noexec-");
+  const pluginDir = await makeSpawnPlugin(home, ["spawn.node"]);
+  const host = createPluginHost({
+    platform: "ark",
+    home,
+    filesDir: path.join(home, "files"),
+    agentDir: path.join(home, "agent"),
+    piWebBaseUrl: "http://127.0.0.1:9",
+    supportsIsolated: false,
+    native: {},
+    onWarn: () => undefined,
+  });
+
+  try {
+    await host.start();
+    await host.install(pluginDir);
+    await assert.rejects(() => host.invoke("spawn-plugin", "spawn"), /capability_unavailable: spawn.node/);
+  } finally {
+    await host.stop();
+    await fs.rm(home, { recursive: true, force: true });
   }
 });

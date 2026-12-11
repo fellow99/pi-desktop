@@ -37,6 +37,7 @@ const METHOD_PERMISSION_RULES = [
     { prefix: "fs.write", permission: "fs.write" },
     { prefix: "fs.read", permission: "fs.read" },
     { prefix: "net.", permission: "net.outbound" },
+    { prefix: "spawn.", permission: "spawn.node" },
     { prefix: "config.", permission: "config.own" },
 ];
 /** 日志与事件总线恒允许（不构成壳能力面） */
@@ -400,6 +401,7 @@ function createInProcessGateway(options) {
     }
     const api = {
         manifest: options.manifest,
+        piwebBaseUrl: options.piwebBaseUrl,
         log: (level, message, data) => {
             options.onLog(level, message, data);
         },
@@ -453,6 +455,34 @@ function createInProcessGateway(options) {
                 const headers = (0, manifest_1.isRecord)(payload["headers"]) ? payload["headers"] : {};
                 const body = typeof payload["body"] === "string" ? payload["body"] : "";
                 return new Response(body, { status, headers });
+            },
+        },
+        spawn: {
+            async node(args, opts) {
+                // 与 isolated 同构：经宿主 handleCapability（跟踪输出 / 退出事件 / 停用 kill），
+                // 权限过滤与告警口径也随 callHost 统一。
+                const payload = await callHost("spawn.node", { args, opts });
+                const pid = (0, manifest_1.isRecord)(payload) && typeof payload["pid"] === "number" ? payload["pid"] : 0;
+                return {
+                    pid,
+                    async output() {
+                        const out = await callHost("spawn.output", { pid });
+                        return typeof out === "string" ? out : "";
+                    },
+                    async kill() {
+                        await callHost("spawn.kill", { pid });
+                    },
+                    onExit(handler) {
+                        return bus.on("spawn:exit", (data) => {
+                            if ((0, manifest_1.isRecord)(data) && data["pid"] === pid) {
+                                handler({
+                                    code: typeof data["code"] === "number" ? data["code"] : null,
+                                    signal: typeof data["signal"] === "string" ? data["signal"] : null,
+                                });
+                            }
+                        });
+                    },
+                };
             },
         },
         onShutdown: (handler) => {
@@ -612,6 +642,13 @@ function describe(error) {
   return String(error);
 }
 
+function checkSpawnArgs(args) {
+  if (!Array.isArray(args) || args.some((item) => typeof item !== "string")) {
+    throw new Error("invalid_params: spawn.node.args 必须是字符串数组（无 shell）");
+  }
+  return args;
+}
+
 function send(message) {
   try {
     transport.post(message);
@@ -737,6 +774,7 @@ function normalizeInit(init) {
 
 const api = {
   manifest: BOOT.manifest,
+  piwebBaseUrl: BOOT.piwebBaseUrl,
   log(level, message, data) {
     send({ type: "log", level: String(level), message: String(message), data: data });
   },
@@ -786,6 +824,23 @@ const api = {
       const status = payload && typeof payload.status === "number" ? payload.status : 200;
       const headers = payload && payload.headers ? payload.headers : {};
       return new Response(body, { status: status, headers: headers });
+    }
+  },
+  spawn: {
+    async node(args, opts) {
+      const checked = checkSpawnArgs(args);
+      const result = await request("spawn.node", { args: checked, opts: opts });
+      const pid = result && typeof result.pid === "number" ? result.pid : 0;
+      return {
+        pid: pid,
+        output() { return request("spawn.output", { pid: pid }); },
+        kill() { return request("spawn.kill", { pid: pid }); },
+        onExit(handler) {
+          return api.events.on("spawn:exit", (data) => {
+            if (data && data.pid === pid) handler(data);
+          });
+        }
+      };
     }
   },
   onShutdown(handler) {
@@ -965,6 +1020,7 @@ function createIsolatedGateway(options) {
             const boot = {
                 protocolVersion: exports.GATEWAY_PROTOCOL_VERSION,
                 pluginId: options.pluginId,
+                piwebBaseUrl: options.piwebBaseUrl,
                 entryUrl: (0, node_url_1.pathToFileURL)(options.entryPath).href,
                 requestTimeoutMs,
                 shutdownTimeoutMs,

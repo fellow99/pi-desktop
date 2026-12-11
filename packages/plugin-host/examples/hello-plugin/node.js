@@ -31,6 +31,9 @@ export default async function helloPlugin(host) {
   // 回显：UI 发什么就回什么
   host.events.on("ui:echo", (params) => params);
 
+  // 回显宿主内嵌 pi-web 基址（供需要 HTTP 直连内嵌 pi-web 的插件使用，如 sync-daemon 类插件）
+  host.events.on("ui:piwebBase", () => ({ piwebBaseUrl: host.piwebBaseUrl }));
+
   // 配置回显（password 字段永不回显，宿主侧已隔离）
   host.events.on("ui:config", async () => readConfig());
 

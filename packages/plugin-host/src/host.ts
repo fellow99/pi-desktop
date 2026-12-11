@@ -13,6 +13,9 @@ import {
   type IsolatedSpawn,
   type NativeBridge,
   type PluginGateway,
+  type SpawnNodeExecutor,
+  type SpawnNodeOptions,
+  type SpawnedProcessLike,
 } from "./gateway";
 import {
   installPlugin,
@@ -142,6 +145,8 @@ export interface CreatePluginHostOptions {
   native: NativeBridge;
   /** 可选：注入 isolated spawn（Electron 主进程推荐注入 utilityProcess.fork 包装） */
   isolatedSpawn?: (scriptPath: string) => unknown;
+  /** 可选：注入 spawn 执行器（Electron 端用 utilityProcess 包装；ark/android 不注入 → spawn.node 报 capability_unavailable） */
+  spawnNode?: SpawnNodeExecutor;
   onWarn?: (message: string) => void;
 }
 
@@ -182,6 +187,8 @@ interface PluginState {
   manifestError: string | null;
   mode: GatewayMode;
   gateway: PluginGateway | null;
+  /** spawn.node 拉起的进程（pid → 句柄 + 输出缓冲）；插件停用时全部 kill */
+  spawned: Map<number, { proc: SpawnedProcessLike; buffer: string }>;
   logger: PluginLogger;
   config: PluginConfigStore;
   status: PluginStatus;
@@ -201,6 +208,14 @@ function readString(record: Record<string, unknown>, key: string, method: string
 
 function readLogLevel(value: unknown): LogLevel {
   return value === "debug" || value === "info" || value === "warn" || value === "error" ? value : "info";
+}
+
+/** spawn.node 输出缓冲上限（与网关侧一致：超出保留尾部） */
+const SPAWN_OUTPUT_MAX_BYTES = 1024 * 1024;
+
+/** 向插件侧投递事件（isolated：转发 worker；inprocess：本地总线直投） */
+function emitToPlugin(state: PluginState, channel: string, data: unknown): void {
+  state.gateway?.emit(channel, data);
 }
 
 /** realpath，目标不存在（含符号链接断层）时返回 null（host 与 pi-web 共用口径） */
@@ -366,6 +381,7 @@ export function createPluginHost(options: CreatePluginHostOptions): PluginHost {
       manifestError,
       mode: runtime.mode,
       gateway: null,
+      spawned: new Map(),
       logger,
       config,
       status: "stopped",
@@ -416,10 +432,12 @@ export function createPluginHost(options: CreatePluginHostOptions): PluginHost {
     };
     const common = {
       pluginId: state.record.id,
+      piwebBaseUrl: options.piWebBaseUrl,
       manifest,
       entryPath: manifest.node,
       handlers,
       permissions: manifest.permissions,
+      spawnNode: options.spawnNode,
       onEvent: (channel: string, data: unknown) => {
         broadcast({ plugin: state.record.id, channel, data });
       },
@@ -453,6 +471,15 @@ export function createPluginHost(options: CreatePluginHostOptions): PluginHost {
   async function stopPlugin(state: PluginState): Promise<void> {
     const gateway = state.gateway;
     state.gateway = null;
+    // 插件停用：kill 其 spawn.node 拉起的全部进程（无残留子进程，FR-014-014 同口径）
+    for (const entry of Array.from(state.spawned.values())) {
+      try {
+        entry.proc.kill();
+      } catch (error) {
+        warn(`plugin ${state.record.id}: spawn kill 失败：${describeError(error)}`);
+      }
+    }
+    state.spawned.clear();
     if (gateway) {
       try {
         await gateway.stop();
@@ -635,6 +662,50 @@ export function createPluginHost(options: CreatePluginHostOptions): PluginHost {
 
       case "net.outbound":
         throw new Error("capability_unavailable: net.outbound（v1 不代发请求，插件可自行出网）");
+
+      case "spawn.node": {
+        const record = requireRecord(params, method);
+        const executor = options.spawnNode;
+        if (typeof executor !== "function") {
+          throw new Error("capability_unavailable: spawn.node（宿主未注入 spawn 执行器）");
+        }
+        const args = record["args"];
+        if (!Array.isArray(args) || args.some((item) => typeof item !== "string")) {
+          throw new Error("invalid_params: spawn.node.args 必须是字符串数组（无 shell）");
+        }
+        const opts = isRecord(record["opts"]) ? (record["opts"] as SpawnNodeOptions) : undefined;
+        const proc = await executor(args, opts);
+        const entry = { proc, buffer: "" };
+        proc.onOutput((chunk: string) => {
+          entry.buffer += chunk;
+          if (entry.buffer.length > SPAWN_OUTPUT_MAX_BYTES) {
+            entry.buffer = entry.buffer.slice(-SPAWN_OUTPUT_MAX_BYTES);
+          }
+        });
+        state.spawned.set(proc.pid, entry);
+        proc.onExit((info) => {
+          state.spawned.delete(proc.pid);
+          emitToPlugin(state, "spawn:exit", { pid: proc.pid, code: info.code, signal: info.signal });
+        });
+        return { pid: proc.pid };
+      }
+
+      case "spawn.output": {
+        const record = requireRecord(params, method);
+        const pid = typeof record["pid"] === "number" ? record["pid"] : -1;
+        const entry = state.spawned.get(pid);
+        if (!entry) throw new Error(`spawn_not_found: pid ${pid}`);
+        return entry.buffer;
+      }
+
+      case "spawn.kill": {
+        const record = requireRecord(params, method);
+        const pid = typeof record["pid"] === "number" ? record["pid"] : -1;
+        const entry = state.spawned.get(pid);
+        if (!entry) throw new Error(`spawn_not_found: pid ${pid}`);
+        entry.proc.kill();
+        return null;
+      }
 
       default:
         throw new Error(`unknown_method: ${method}`);

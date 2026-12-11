@@ -19,7 +19,8 @@ export type Permission =
   | "fs.read"
   | "fs.write"
   | "net.outbound"
-  | "config.own";
+  | "config.own"
+  | "spawn.node";
 export type FieldType = "string" | "number" | "boolean" | "select" | "password";
 
 export interface PluginField {
@@ -74,6 +75,7 @@ export const PLUGIN_PERMISSIONS: readonly Permission[] = [
   "fs.write",
   "net.outbound",
   "config.own",
+  "spawn.node",
 ];
 
 /** 结构查询辅助：unknown → Record<string, unknown> */

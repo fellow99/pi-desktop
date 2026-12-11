@@ -17,8 +17,17 @@
 import { Notification, clipboard, dialog, shell, utilityProcess } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import type { Readable } from 'node:stream';
 
-import { createPluginHost, type PluginHost, type PluginHostRegistry } from '@fellow99/pi-desktop-plugin-host';
+import {
+  createPluginHost,
+  type PluginHost,
+  type PluginHostRegistry,
+  type SpawnNodeExecutor,
+  type SpawnNodeOptions,
+  type SpawnedProcessLike,
+} from '@fellow99/pi-desktop-plugin-host';
 import { describeError, logInfo, logWarn } from './logger';
 
 const REGISTRY_SYMBOL = Symbol.for('@fellow99/pi-desktop/plugin-host/v1');
@@ -39,6 +48,79 @@ let starting: Promise<void> | null = null;
  */
 function isolatedSpawn(scriptPath: string): unknown {
   return utilityProcess.fork(scriptPath, [], { stdio: 'pipe' });
+}
+
+/**
+ * Electron 的 UtilityProcess 类型只把 'error' 事件声明进了 typings（'exit' / 'spawn' 未声明），
+ * 这里声明实际用到的最小面并做类型桥接（不使用 as any，与 host.ts 的既有桥接口径一致）。
+ */
+interface ForkedUtilityProcess {
+  readonly pid: number | undefined;
+  readonly stdout: Readable | null;
+  readonly stderr: Readable | null;
+  on(event: 'exit', listener: (code: number, signal: NodeJS.Signals) => void): void;
+  kill(signal?: NodeJS.Signals): void;
+}
+
+/**
+ * spawn.node 执行器：utilityProcess.fork 一个生成式 wrapper 脚本，wrapper 把 argv
+ * 转交给插件指定的入口（args[0] 为入口文件，其余为参数）。
+ *
+ * 为什么不能 fork(process.execPath, { env: { ELECTRON_RUN_AS_NODE: '1' } })（R2 已验证）：
+ * Electron 自 28 起移除了 ELECTRON_RUN_AS_NODE，Electron 43.7.9 上该 env 不再生效
+ * （spawn 出的进程仍带 electron 运行时特征，见 docs/014-插件机制.md §5.3）。
+ * utilityProcess 子进程虽同为「Electron 味 Node」，但无 GUI、不参与单实例锁，
+ * 是当前唯一受支持的「拉起独立 Node 子进程」路径。
+ *
+ * wrapper 落盘于 <configRoot>/plugins-runtime/spawn-<时间戳>.mjs，退出（含 kill）即删。
+ */
+function createSpawnNodeExecutor(): SpawnNodeExecutor {
+  const wrapperDir = join(homedir(), '.pi-desktop', 'plugins-runtime');
+  return async (args: string[], opts?: SpawnNodeOptions) => {
+    if (args.length === 0 || args.some((item) => typeof item !== 'string')) {
+      throw new Error('invalid_params: spawn.node.args 必须是非空字符串数组（无 shell）');
+    }
+    const entry = args[0];
+    const rest = args.slice(1);
+    await mkdir(wrapperDir, { recursive: true });
+    const wrapperPath = join(wrapperDir, `spawn-${process.pid}-${Date.now()}.mjs`);
+    const wrapper = [
+      '// Pi Desktop 插件宿主生成：spawn.node wrapper（勿手改）',
+      'const { pathToFileURL } = await import("node:url");',
+      `const entry = ${JSON.stringify(entry)};`,
+      `const rest = ${JSON.stringify(rest)};`,
+      'process.argv = [process.execPath, entry, ...rest];',
+      'await import(pathToFileURL(entry).href);',
+      '',
+    ].join('\n');
+    await writeFile(wrapperPath, wrapper, 'utf8');
+    const child = utilityProcess.fork(wrapperPath, [], {
+      stdio: 'pipe',
+      ...(opts?.cwd ? { cwd: opts.cwd } : {}),
+      ...(opts?.env ? { env: { ...process.env, ...opts.env } } : {}),
+    }) as unknown as ForkedUtilityProcess;
+    const proc: SpawnedProcessLike = {
+      pid: child.pid ?? 0,
+      onOutput(handler: (chunk: string) => void) {
+        const stdout = child.stdout;
+        const stderr = child.stderr;
+        if (stdout) stdout.on('data', (chunk: Buffer) => handler(chunk.toString('utf8')));
+        if (stderr) stderr.on('data', (chunk: Buffer) => handler(chunk.toString('utf8')));
+      },
+      onExit(handler: (info: { code: number | null; signal: string | null }) => void) {
+        child.on('exit', (code, signal) => {
+          void rm(wrapperPath).catch((err: unknown) => {
+            logWarn(`[plugin-host] spawn wrapper 清理失败：${describeError(err)}`);
+          });
+          handler({ code, signal: signal ?? null });
+        });
+      },
+      kill(signal?: NodeJS.Signals) {
+        child.kill(signal ?? 'SIGTERM');
+      },
+    };
+    return proc;
+  };
 }
 
 /**
@@ -89,6 +171,7 @@ export function startPluginHost(options: PluginHostRuntimeOptions): Promise<void
         supportsIsolated: true,
         native: nativeBridge,
         isolatedSpawn,
+        spawnNode: createSpawnNodeExecutor(),
         onWarn: (message: string) => logWarn(`[plugin-host] ${message}`),
       });
       await created.start();

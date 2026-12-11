@@ -81,6 +81,12 @@ function readString(record, key, method) {
 function readLogLevel(value) {
     return value === "debug" || value === "info" || value === "warn" || value === "error" ? value : "info";
 }
+/** spawn.node 输出缓冲上限（与网关侧一致：超出保留尾部） */
+const SPAWN_OUTPUT_MAX_BYTES = 1024 * 1024;
+/** 向插件侧投递事件（isolated：转发 worker；inprocess：本地总线直投） */
+function emitToPlugin(state, channel, data) {
+    state.gateway?.emit(channel, data);
+}
 /** realpath，目标不存在（含符号链接断层）时返回 null（host 与 pi-web 共用口径） */
 async function realpathIfExists(target) {
     try {
@@ -241,6 +247,7 @@ function createPluginHost(options) {
             manifestError,
             mode: runtime.mode,
             gateway: null,
+            spawned: new Map(),
             logger,
             config,
             status: "stopped",
@@ -290,10 +297,12 @@ function createPluginHost(options) {
         };
         const common = {
             pluginId: state.record.id,
+            piwebBaseUrl: options.piWebBaseUrl,
             manifest,
             entryPath: manifest.node,
             handlers,
             permissions: manifest.permissions,
+            spawnNode: options.spawnNode,
             onEvent: (channel, data) => {
                 broadcast({ plugin: state.record.id, channel, data });
             },
@@ -324,6 +333,16 @@ function createPluginHost(options) {
     async function stopPlugin(state) {
         const gateway = state.gateway;
         state.gateway = null;
+        // 插件停用：kill 其 spawn.node 拉起的全部进程（无残留子进程，FR-014-014 同口径）
+        for (const entry of Array.from(state.spawned.values())) {
+            try {
+                entry.proc.kill();
+            }
+            catch (error) {
+                warn(`plugin ${state.record.id}: spawn kill 失败：${(0, logger_1.describeError)(error)}`);
+            }
+        }
+        state.spawned.clear();
         if (gateway) {
             try {
                 await gateway.stop();
@@ -501,6 +520,49 @@ function createPluginHost(options) {
             }
             case "net.outbound":
                 throw new Error("capability_unavailable: net.outbound（v1 不代发请求，插件可自行出网）");
+            case "spawn.node": {
+                const record = requireRecord(params, method);
+                const executor = options.spawnNode;
+                if (typeof executor !== "function") {
+                    throw new Error("capability_unavailable: spawn.node（宿主未注入 spawn 执行器）");
+                }
+                const args = record["args"];
+                if (!Array.isArray(args) || args.some((item) => typeof item !== "string")) {
+                    throw new Error("invalid_params: spawn.node.args 必须是字符串数组（无 shell）");
+                }
+                const opts = (0, manifest_1.isRecord)(record["opts"]) ? record["opts"] : undefined;
+                const proc = await executor(args, opts);
+                const entry = { proc, buffer: "" };
+                proc.onOutput((chunk) => {
+                    entry.buffer += chunk;
+                    if (entry.buffer.length > SPAWN_OUTPUT_MAX_BYTES) {
+                        entry.buffer = entry.buffer.slice(-SPAWN_OUTPUT_MAX_BYTES);
+                    }
+                });
+                state.spawned.set(proc.pid, entry);
+                proc.onExit((info) => {
+                    state.spawned.delete(proc.pid);
+                    emitToPlugin(state, "spawn:exit", { pid: proc.pid, code: info.code, signal: info.signal });
+                });
+                return { pid: proc.pid };
+            }
+            case "spawn.output": {
+                const record = requireRecord(params, method);
+                const pid = typeof record["pid"] === "number" ? record["pid"] : -1;
+                const entry = state.spawned.get(pid);
+                if (!entry)
+                    throw new Error(`spawn_not_found: pid ${pid}`);
+                return entry.buffer;
+            }
+            case "spawn.kill": {
+                const record = requireRecord(params, method);
+                const pid = typeof record["pid"] === "number" ? record["pid"] : -1;
+                const entry = state.spawned.get(pid);
+                if (!entry)
+                    throw new Error(`spawn_not_found: pid ${pid}`);
+                entry.proc.kill();
+                return null;
+            }
             default:
                 throw new Error(`unknown_method: ${method}`);
         }
