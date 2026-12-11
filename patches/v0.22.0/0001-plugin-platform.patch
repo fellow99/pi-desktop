@@ -373,7 +373,7 @@ index 00000000..cd796ab0
 +  return error instanceof Error ? error.message : String(error);
 +}
 diff --git a/components/AppShell.tsx b/components/AppShell.tsx
-index 41685f51..2b5c6546 100644
+index 9bd10e76..90dc1eca 100644
 --- a/components/AppShell.tsx
 +++ b/components/AppShell.tsx
 @@ -13,6 +13,8 @@ import type { ChatScrollPosition } from "@/lib/chat-scroll-position";
@@ -421,7 +421,7 @@ index 41685f51..2b5c6546 100644
    ], panelTabOrder);
    // A closed tab leaves the saved order, so reopening it appends it like any new tab.
    // A key that changes only with the ids, in JSON: a file tab's id holds its path, and a
-@@ -1556,6 +1573,14 @@ export function AppShell() {
+@@ -1564,6 +1581,14 @@ export function AppShell() {
        longLivedUiFeed?.close(tabId.slice(LONG_LIVED_UI_TAB_PREFIX.length));
        return;
      }
@@ -436,7 +436,7 @@ index 41685f51..2b5c6546 100644
      if (terminalTabs.some((tab) => tab.id === tabId)) {
        setTerminalTabs((tabs) => tabs.map((tab) => tab.id === tabId && !tab.closing ? { ...tab, closing: "close" } : tab));
        return;
-@@ -1752,6 +1777,8 @@ export function AppShell() {
+@@ -1761,6 +1786,8 @@ export function AppShell() {
    // Subagent work tabs: like files, only the active one is mounted.
    const activeAgentTab = agentTabs.find((tab) => `agent:${tab.sessionId}` === activeFileTabId) ?? null;
    const activeLongLivedTab = longLivedTabs.find((tab) => tab.id === activeFileTabId) ?? null;
@@ -445,7 +445,7 @@ index 41685f51..2b5c6546 100644
    const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
    const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";
  
-@@ -3144,7 +3171,7 @@ export function AppShell() {
+@@ -3153,7 +3180,7 @@ export function AppShell() {
                </div>
              );
            })}
@@ -454,7 +454,7 @@ index 41685f51..2b5c6546 100644
              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-dim)", fontSize: 12 }}>
                 {translate("files.noneOpen")}
              </div>
-@@ -3163,6 +3190,15 @@ export function AppShell() {
+@@ -3173,6 +3200,15 @@ export function AppShell() {
            {activeLongLivedTab && longLivedUiFeed && (
              <LongLivedUiTab key={activeLongLivedTab.id} feed={longLivedUiFeed} requestId={activeLongLivedTab.requestId} />
            )}
@@ -1265,7 +1265,7 @@ index 0842a123..0db7a2e8 100644
    sourceSessionId?: string | null;
    initialDisplayMode?: FileViewerDisplayMode;
 diff --git a/lib/i18n/messages/en.ts b/lib/i18n/messages/en.ts
-index 6d93cbfe..5dcaa761 100644
+index 61be9253..8cef8a58 100644
 --- a/lib/i18n/messages/en.ts
 +++ b/lib/i18n/messages/en.ts
 @@ -79,6 +79,13 @@ export const enMessages = {
@@ -1283,7 +1283,7 @@ index 6d93cbfe..5dcaa761 100644
    "auth.password": "Password",
    "auth.showPassword": "Show password",
 diff --git a/lib/i18n/messages/ko.ts b/lib/i18n/messages/ko.ts
-index 5c9a862d..ea75cff6 100644
+index 8f7251dd..8f31a966 100644
 --- a/lib/i18n/messages/ko.ts
 +++ b/lib/i18n/messages/ko.ts
 @@ -79,6 +79,13 @@ export const koLocale: LocalePlugin = {
@@ -1300,8 +1300,26 @@ index 5c9a862d..ea75cff6 100644
      "auth.prompt": "계속하려면 로그인하세요",
      "auth.password": "비밀번호",
      "auth.showPassword": "비밀번호 표시",
+diff --git a/lib/i18n/messages/ru.ts b/lib/i18n/messages/ru.ts
+index 5745c6e3..9b44c68e 100644
+--- a/lib/i18n/messages/ru.ts
++++ b/lib/i18n/messages/ru.ts
+@@ -101,6 +101,13 @@ export const ruLocale: LocalePlugin = {
+     "skills.instructions": "Инструкции",
+     "skills.noInstructions": "У этого навыка нет инструкций.",
+     "skills.documentBack": "Назад",
++    "plugins.loading": "Загрузка настроек…",
++    "plugins.apply": "Применить",
++    "plugins.applying": "Применение…",
++    "plugins.applied": "Применено",
++    "plugins.show": "Показать",
++    "plugins.hide": "Скрыть",
++    "plugins.secretSet": "Значение сохранено",
+     "plugins.groupSwitchOff": "Включить все пакеты {group}",
+     "plugins.groupSwitchOn": "Отключить все пакеты {group}. Пакет с фильтрами ресурсов остаётся включённым, так как отключение удаляет их; используйте его собственный переключатель.",
+     "plugins.bulkKeptFiltered": "{count} отфильтрованных пакетов остались включёнными: отключение одного из них удаляет фильтры ресурсов, используйте собственный переключатель.",
 diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
-index 11dfd882..b66d0f8f 100644
+index a845f485..858524a1 100644
 --- a/lib/i18n/messages/zh-CN.ts
 +++ b/lib/i18n/messages/zh-CN.ts
 @@ -79,6 +79,13 @@ export const zhCNLocale: LocalePlugin = {
@@ -1319,7 +1337,7 @@ index 11dfd882..b66d0f8f 100644
      "auth.password": "密码",
      "auth.showPassword": "显示密码",
 diff --git a/lib/i18n/messages/zh-TW.ts b/lib/i18n/messages/zh-TW.ts
-index 6aedd74b..16ace654 100644
+index 92512e09..bd4f43f8 100644
 --- a/lib/i18n/messages/zh-TW.ts
 +++ b/lib/i18n/messages/zh-TW.ts
 @@ -79,6 +79,13 @@ export const zhTWLocale: LocalePlugin = {
