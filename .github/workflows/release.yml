@@ -29,10 +29,10 @@ env:
   # 除按 tag 克隆外还断言 commit SHA（与 upstream.lock.json 一致）——上游重打 tag 会立刻失败（fail-visible）。
   PI_REPO: https://github.com/earendil-works/pi.git
   PI_REF: v1.9.0
-  PI_SHA: 867444aa64f64a5dd69efe74a620530fa5fd37ea
+  PI_SHA: 1a6ac0bd5f435e21e35f1f9314ac24765664820d
   PI_WEB_REPO: https://github.com/agegr/pi-web.git
   PI_WEB_REF: v0.22.0
-  PI_WEB_SHA: 0b010e2df52dfedc249a9b573190c46cd7048efb
+  PI_WEB_SHA: 50ce24a34544d593df951b905930d95175e9096c
 
 jobs:
   build:
