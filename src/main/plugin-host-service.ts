@@ -17,6 +17,7 @@
 import { Notification, clipboard, dialog, shell, utilityProcess } from 'electron';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 
@@ -67,12 +68,16 @@ interface ForkedUtilityProcess {
  * 转交给插件指定的入口（args[0] 为入口文件，其余为参数）。
  *
  * 为什么不能 fork(process.execPath, { env: { ELECTRON_RUN_AS_NODE: '1' } })（R2 已验证）：
- * Electron 自 28 起移除了 ELECTRON_RUN_AS_NODE，Electron 43.7.9 上该 env 不再生效
- * （spawn 出的进程仍带 electron 运行时特征，见 docs/014-插件机制.md §5.3）。
- * utilityProcess 子进程虽同为「Electron 味 Node」，但无 GUI、不参与单实例锁，
- * 是当前唯一受支持的「拉起独立 Node 子进程」路径。
+ * Electron 自 28 起移除了 ELECTRON_RUN_AS_NODE；从主进程 fork 的子进程实测仍带 electron 运行时
+ * 特征（43.7.9，2026-12-12 复查），desktop / hos 均不可用。
  *
- * wrapper 落盘于 <configRoot>/plugins-runtime/spawn-<时间戳>.mjs，退出（含 kill）即删。
+ * 诊断加固（20261211-需求 §4 应用内秒退开放项）：
+ *   - wrapper 走 CJS + 动态 import 形（独立 Electron 实证存活；ESM 顶层 await 形待真机复核）；
+ *   - wrapper import 入口前写 stdout marker，父进程据此区分「wrapper 自身失败」与「入口失败」；
+ *   - stdout/stderr 实时转发到宿主日志（不依赖退出后拉取，规避瞬退丢缓冲）；
+ *   - 子进程 2s 内退出且未见 marker → 主动记 WARN（应用内 450ms 秒退的真机取证通道）。
+ *
+ * wrapper 落盘于 <configRoot>/plugins-runtime/spawn-<时间戳>.cjs，退出（含 kill）即删。
  */
 function createSpawnNodeExecutor(): SpawnNodeExecutor {
   const wrapperDir = join(homedir(), '.pi-desktop', 'plugins-runtime');
@@ -83,35 +88,67 @@ function createSpawnNodeExecutor(): SpawnNodeExecutor {
     const entry = args[0];
     const rest = args.slice(1);
     await mkdir(wrapperDir, { recursive: true });
-    const wrapperPath = join(wrapperDir, `spawn-${process.pid}-${Date.now()}.mjs`);
+    const wrapperPath = join(wrapperDir, `spawn-${process.pid}-${Date.now()}.cjs`);
+    const crashPath = `${wrapperPath}.crash.log`;
     const wrapper = [
       '// Pi Desktop 插件宿主生成：spawn.node wrapper（勿手改）',
-      'const { pathToFileURL } = await import("node:url");',
+      'const { pathToFileURL } = require("node:url");',
+      'const fs = require("node:fs");',
+      `const crashFile = ${JSON.stringify(crashPath)};`,
       `const entry = ${JSON.stringify(entry)};`,
       `const rest = ${JSON.stringify(rest)};`,
       'process.argv = [process.execPath, entry, ...rest];',
-      'await import(pathToFileURL(entry).href);',
+      'const marker = "spawn-wrapper:ready:" + process.pid + "\\n";',
+      'try {',
+      '  fs.writeSync(1, marker);',
+      '} catch { /* marker 失败不阻断启动，仅影响父进程取证 */ }',
+      'import(pathToFileURL(entry).href).catch((error) => {',
+      '  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);',
+      '  // sidecar 文件：任何 stdio 都可能拿不到拒绝文本（utilityProcess 实证），必须落盘取证',
+      '  try { fs.writeFileSync(crashFile, `import-failed: ${text}\\n`); } catch { /* noop */ }',
+      '  try { fs.writeSync(2, `spawn-wrapper:import-failed: ${text}\\n`); } catch { /* noop */ }',
+      '  process.exit(1);',
+      '});',
       '',
     ].join('\n');
     await writeFile(wrapperPath, wrapper, 'utf8');
-    const child = utilityProcess.fork(wrapperPath, [], {
-      stdio: 'pipe',
-      ...(opts?.cwd ? { cwd: opts.cwd } : {}),
-      ...(opts?.env ? { env: { ...process.env, ...opts.env } } : {}),
-    }) as unknown as ForkedUtilityProcess;
+    const startedAt = Date.now();
+    let markerSeen = false;
+    let child: ForkedUtilityProcess;
+    try {
+      child = utilityProcess.fork(wrapperPath, [], {
+        stdio: 'pipe',
+        ...(opts?.cwd ? { cwd: opts.cwd } : {}),
+        ...(opts?.env ? { env: { ...process.env, ...opts.env } } : {}),
+      }) as unknown as ForkedUtilityProcess;
+    } catch (err) {
+      await rm(wrapperPath).catch(() => undefined);
+      throw new Error(`isolated_spawn_failed: ${describeError(err)}`);
+    }
     const proc: SpawnedProcessLike = {
       pid: child.pid ?? 0,
       onOutput(handler: (chunk: string) => void) {
         const stdout = child.stdout;
         const stderr = child.stderr;
-        if (stdout) stdout.on('data', (chunk: Buffer) => handler(chunk.toString('utf8')));
-        if (stderr) stderr.on('data', (chunk: Buffer) => handler(chunk.toString('utf8')));
+        const forward = (text: string): void => {
+          if (text.startsWith('spawn-wrapper:ready:')) markerSeen = true;
+          handler(text);
+          // 实时转发宿主日志：应用内瞬退真机取证不再依赖退出后拉取
+          logInfo(`[plugin-host] spawn[${child.pid ?? '?'}] ${text.trim().slice(0, 300)}`);
+        };
+        if (stdout) stdout.on('data', (chunk: Buffer) => forward(chunk.toString('utf8')));
+        if (stderr) stderr.on('data', (chunk: Buffer) => forward(chunk.toString('utf8')));
       },
       onExit(handler: (info: { code: number | null; signal: string | null }) => void) {
         child.on('exit', (code, signal) => {
-          void rm(wrapperPath).catch((err: unknown) => {
+          void Promise.all([rm(wrapperPath), rm(crashPath)]).then(undefined, (err: unknown) => {
             logWarn(`[plugin-host] spawn wrapper 清理失败：${describeError(err)}`);
           });
+          const elapsed = Date.now() - startedAt;
+          if (elapsed < 2000 && !markerSeen) {
+            const crash = existsSync(crashPath) ? readFileSync(crashPath, 'utf8').trim() : '(sidecar 无 crash 记录——非 import 失败，取证需 sidecar/实时日志进一步定位)';
+            logWarn(`[plugin-host] spawn[${child.pid ?? '?'}] ${elapsed}ms 内退出（code=${code}）且未见 wrapper ready marker——wrapper 加载失败取证（§4 开放项）crash=${JSON.stringify(crash)}`);
+          }
           handler({ code, signal: signal ?? null });
         });
       },

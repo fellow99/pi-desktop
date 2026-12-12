@@ -107,6 +107,9 @@ export default async function (host) {
   host.events.emit("tick", { count: 1 });       // → SSE / 面板 ctx.on("tick")
   const values = await host.config.get();        // 不含 password 字段
   const token = await host.config.secret("token"); // 插件可读自己的密钥
+  const base = host.piwebBaseUrl;               // 内嵌 pi-web 同源基址（只读常量；HTTP 直连内嵌 pi-web 时使用）
+  const child = await host.spawn.node(["run", "--config", cfg], { cwd }); // 拉起独立 Node 子进程（manifest 需声明 spawn.node）
+  child.onExit((info) => host.log("info", "child exited", info));
   host.native.showOpenDialog({});               // isolated 下按 manifest permissions 硬过滤
   host.onShutdown(() => { /* 1.5s 后强杀 */ });
 }
