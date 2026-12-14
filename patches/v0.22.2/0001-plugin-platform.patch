@@ -1155,7 +1155,7 @@ index 00000000..a8d9bfc0
 +})();
 +</script></body></html>`;
 diff --git a/components/SettingsPanel.tsx b/components/SettingsPanel.tsx
-index 2c3c8c56..93d061a1 100644
+index 2c3c8c56..fbef8816 100644
 --- a/components/SettingsPanel.tsx
 +++ b/components/SettingsPanel.tsx
 @@ -1,6 +1,6 @@
@@ -1166,7 +1166,16 @@ index 2c3c8c56..93d061a1 100644
  import { useI18n } from "@/hooks/useI18n";
  import { useIsMobile } from "@/hooks/useIsMobile";
  import { useTheme } from "@/hooks/useTheme";
-@@ -695,6 +695,14 @@ function usePhoneSettingsLevel(isPhone: boolean, openAtHome: boolean) {
+@@ -38,6 +38,8 @@ import { AgentsConfig } from "./AgentsConfig";
+ import { PluginsConfig } from "./PluginsConfig";
+ import { McpConfig } from "./McpConfig";
+ import { ConfigButton, ConfigDetailNavigationContext, ConfigSwitch, type ConfigDetailNavigation } from "./SettingsUi";
++import { PluginSettingsSection } from "./PluginSettingsSection";
++import { getPluginSettingsSections, subscribePluginList, type PluginSettingsSection as PluginSettingsSectionInfo } from "@/lib/plugin-registry";
+ import { FontSettings } from "./FontSettings";
+ import { HttpProxyForm } from "./HttpProxyForm";
+ import { SettingsSectionIcon } from "./SettingsSectionIcon";
+@@ -695,6 +697,14 @@ function usePhoneSettingsLevel(isPhone: boolean, openAtHome: boolean) {
    return { level, levelRef, enter, goUp, dropHistory };
  }
  
@@ -1181,7 +1190,7 @@ index 2c3c8c56..93d061a1 100644
  export function SettingsPanel({
    cwd,
    sessionId,
-@@ -714,6 +722,14 @@ export function SettingsPanel({
+@@ -714,6 +724,14 @@ export function SettingsPanel({
      () => new Set([section]),
    );
    // Which sections need a project is decided once, in lib/settings-navigation.ts.
@@ -1196,7 +1205,7 @@ index 2c3c8c56..93d061a1 100644
    const sections: { id: SettingsSection; label: string; requiresProject: boolean }[] = ([
      { id: "general", label: t("settings.general") },
      { id: "models", label: t("common.models") },
-@@ -721,6 +737,7 @@ export function SettingsPanel({
+@@ -721,6 +739,7 @@ export function SettingsPanel({
      { id: "agents", label: t("common.agents") },
      { id: "plugins", label: t("common.plugins") },
      { id: "mcp", label: t("settings.mcp") },
@@ -1204,7 +1213,7 @@ index 2c3c8c56..93d061a1 100644
    ] as const).map((item) => ({ ...item, requiresProject: settingsSectionRequiresProject(item.id) }));
    const sectionRequiresProject = settingsSectionRequiresProject(section);
    const isPhone = useIsMobile();
-@@ -767,6 +784,19 @@ export function SettingsPanel({
+@@ -767,6 +786,19 @@ export function SettingsPanel({
  
    useEffect(() => setLastSettingsSection(initialSection), [initialSection]);
  
@@ -1224,7 +1233,7 @@ index 2c3c8c56..93d061a1 100644
    // Bubble phase, unless something nearer handled the key. The trust dialog,
    // which opens above Settings, takes Escape in the capture phase and stops it,
    // so one Escape closes that dialog and leaves Settings open.
-@@ -916,6 +946,15 @@ export function SettingsPanel({
+@@ -916,6 +948,15 @@ export function SettingsPanel({
            {cwd && sectionHost("plugins", <PluginsConfig embedded key={cwd} cwd={cwd} sessionId={sessionId} trust={projectTrust} onClose={onClose} onReloaded={onSessionReloaded} />)}
            {/* No project needed: the global mcp.json is listed alone, and a project adds its group. */}
            {sectionHost("mcp", <McpConfig embedded key={cwd ?? ""} cwd={cwd} trust={projectTrust} onTrustProject={onOpenTrustDialog} onProjectTrustChanged={onProjectTrustChanged} onClose={onClose} />)}
@@ -1291,6 +1300,24 @@ index e667bcf6..cf0d3346 100644
      "auth.prompt": "계속하려면 로그인하세요",
      "auth.password": "비밀번호",
      "auth.showPassword": "비밀번호 표시",
+diff --git a/lib/i18n/messages/ru.ts b/lib/i18n/messages/ru.ts
+index 0647369b..9d8981a0 100644
+--- a/lib/i18n/messages/ru.ts
++++ b/lib/i18n/messages/ru.ts
+@@ -79,6 +79,13 @@ export const ruLocale: LocalePlugin = {
+     "settings.backTo": "Назад к {name}",
+     "settings.discardChanges": "Отменить несохранённые изменения?",
+     "settings.mcp": "MCP",
++    "plugins.loading": "Загрузка настроек…",
++    "plugins.apply": "Применить",
++    "plugins.applying": "Применение…",
++    "plugins.applied": "Применено",
++    "plugins.show": "Показать",
++    "plugins.hide": "Скрыть",
++    "plugins.secretSet": "Значение сохранено",
+     "auth.prompt": "Войдите, чтобы продолжить",
+     "auth.password": "Пароль",
+     "auth.showPassword": "Показать пароль",
 diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
 index 577d4732..1f09c3d6 100644
 --- a/lib/i18n/messages/zh-CN.ts
