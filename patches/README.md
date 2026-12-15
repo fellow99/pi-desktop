@@ -2,7 +2,7 @@
 
 > 原则：**补丁是结论，不是快捷方式**。每一条都必须写明「触发条件 / 实施时机 / 替代方案」，
 > 并占用全局唯一编号（编号只增不改、不复用）。
-> 当前上游基线：`pi-web` tag **`v0.22.0`**（commit `50ce24a3`）。
+> 当前上游基线：`pi-web` tag **`v0.22.2`**（commit `a2d25269`）。
 
 
 ## 0.1 P301-1 已撤销（2026-12）
@@ -17,6 +17,16 @@
 `findPatches()` 对不存在的 `patches/<tag>/` 目录返回空列表，`prepare-next` 会打印「无补丁」并继续构建。现役补丁见 §0 的 `P014-1`。
 
 以下 rebase 记录为历史留档（对应已删除的补丁），保留以便追溯当时的补丁面与冲突处理方式。
+
+## 0.0 v0.22.2 rebase 记录（2026-12-12）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.22.2`**（`a2d252698c34400704c9bc3bb624ee6025475ed2`，annotated tag，`Release v0.22.2`）· `pi` tag **`v1.10.0`**（`23b38e60d`） |
+| 生成方式 | 独立 detached worktree `git worktree add --detach ../.tmp/wt-0222 v0.22.2`；`git apply --reject` → 失败 hunk 手工重放（仅两处 import 插入）→ `git add` → `git commit` → `git diff HEAD^ HEAD > patches/v0.22.2/<同名>.patch`；全目录 **UTF-8 / LF** |
+| 上游变更（v0.22.0→v0.22.2） | 94 文件：首屏面板按需加载（`components/AppShell.tsx` 懒加载重面板）、i18n 新增 `ru` 与 `zh-TW` codemode 键、`session-catalog-helpers` 加 fork 来源链接、`agent-event-connection` 断线补读、`rpc-manager` codemode 侧边传播；依赖 next 16.4.6→16.5.1 / react 19.2.4→19.3.1 / tailwind 4.2.2→4.3.5、pi 1.9.1→1.10.0 |
+| 冲突与处置 | **2 处上下文漂移手工重放**：`components/AppShell.tsx`（上游懒加载重构 import 区）与 `components/SettingsPanel.tsx`（import 区顺移）——均为 import 插入重放，语义逐字不变；`TabBar.tsx`、4 语言包、`lib/{plugin-registry,plugin-host-bridge,settings-navigation}.ts`、新增 API/组件文件全部干净 |
+| 验证 | ① pristine v0.22.2 worktree `git apply --check` + `git apply` 全绿；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空；③ i18n 键集校验：补丁新增 `plugins.{applied,apply,applying,hide,loading,secretSet,show}` 七键 ⊆ en / zh-CN / zh-TW / ko 四包 |
 
 ## 0.0 v0.22.0 rebase 记录（2026-12-10）
 
