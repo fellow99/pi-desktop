@@ -41,8 +41,8 @@ export const WINDOW_STATE_FILE_NAME = 'window-state.json';
 /** 主窗口默认尺寸（🔶 沿用 dsh-desktop）。 */
 export const DEFAULT_WINDOW_WIDTH = 1200;
 export const DEFAULT_WINDOW_HEIGHT = 800;
-export const MIN_WINDOW_WIDTH = 800;
-export const MIN_WINDOW_HEIGHT = 600;
+export const MIN_WINDOW_WIDTH = 400;
+export const MIN_WINDOW_HEIGHT = 300;
 
 /** 通知策略：窗口在前台不弹、同会话冷却窗口内去重（避免 noisy）。 */
 export const NOTIFICATION_COOLDOWN_MS = 10_000;
