@@ -23,8 +23,8 @@ env:
   PI_REF: v1.10.0
   PI_SHA: 23b38e60d3506a7fefc2b31db65e680f4d7a8350
   PI_WEB_REPO: https://github.com/agegr/pi-web.git
-  PI_WEB_REF: v0.22.2
-  PI_WEB_SHA: a2d252698c34400704c9bc3bb624ee6025475ed2
+  PI_WEB_REF: v0.23.0
+  PI_WEB_SHA: 3e8d655b87823bc652154f357b269d9981085452
 
 jobs:
   build:
