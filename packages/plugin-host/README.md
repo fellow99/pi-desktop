@@ -99,6 +99,7 @@ await host.stop();                           // 退出链里调用，无残留�
 ```js
 export default async function (host) {
   host.events.on("ui:greet", (params) => ({ text: `hi ${params.name}` })); // UI invoke("greet") → 这里
+  host.piwebBaseUrl;                                                    // 内嵌 pi-web 基址（壳转发，用于直连 /api/*）
   host.events.on("config.changed", (values) => host.log("info", "config changed", values));
   host.events.emit("tick", { count: 1 });       // → SSE / 面板 ctx.on("tick")
   const values = await host.config.get();        // 不含 password 字段

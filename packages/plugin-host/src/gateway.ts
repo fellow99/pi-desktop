@@ -65,6 +65,8 @@ export interface PluginPiwebApi {
 /** 插件 Node 入口收到的 host 对象（两种运行模式逐字相同） */
 export interface PluginHostAPI {
   readonly manifest: ResolvedManifest;
+  /** 宿主持有的内嵌 pi-web 基址（`http://127.0.0.1:<port>`）；插件据此直接回调 /api/*（反向需求 G1） */
+  readonly piwebBaseUrl: string;
   readonly log: (level: LogLevel, message: string, data?: unknown) => void;
   readonly config: PluginConfigApi;
   readonly events: PluginEventsApi;
@@ -458,6 +460,8 @@ function readDefaultExport(moduleValue: unknown): unknown {
 export interface GatewayCommonOptions {
   pluginId: string;
   manifest: ResolvedManifest;
+  /** 内嵌 pi-web 基址：转发给插件的 `host.piwebBaseUrl`（反向需求 G1） */
+  piWebBaseUrl: string;
   entryPath: string;
   handlers: GatewayHostHandlers;
   permissions: readonly Permission[];
@@ -558,6 +562,7 @@ export function createInProcessGateway(options: InProcessGatewayOptions): Plugin
 
   const api: PluginHostAPI = {
     manifest: options.manifest,
+    piwebBaseUrl: options.piWebBaseUrl,
     log: (level: LogLevel, message: string, data?: unknown) => {
       options.onLog(level, message, data);
     },
@@ -689,6 +694,8 @@ export interface GatewayWorkerBoot {
   requestTimeoutMs: number;
   shutdownTimeoutMs: number;
   manifest: ResolvedManifest;
+  /** 内嵌 pi-web 基址：随 boot 下发给 worker，注入插件 `host.piwebBaseUrl` */
+  piWebBaseUrl: string;
 }
 
 export type WorkerTransportKind = "parentPort" | "processSend";
@@ -913,6 +920,7 @@ function normalizeInit(init) {
 
 const api = {
   manifest: BOOT.manifest,
+  piwebBaseUrl: BOOT.piWebBaseUrl,
   log(level, message, data) {
     send({ type: "log", level: String(level), message: String(message), data: data });
   },
@@ -1163,6 +1171,7 @@ export function createIsolatedGateway(options: IsolatedGatewayOptions): PluginGa
         requestTimeoutMs,
         shutdownTimeoutMs,
         manifest: options.manifest,
+        piWebBaseUrl: options.piWebBaseUrl,
       };
       try {
         await mkdir(dirname(options.workerScriptPath), { recursive: true });

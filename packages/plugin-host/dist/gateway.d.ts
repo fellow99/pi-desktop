@@ -54,6 +54,8 @@ export interface PluginPiwebApi {
 /** 插件 Node 入口收到的 host 对象（两种运行模式逐字相同） */
 export interface PluginHostAPI {
     readonly manifest: ResolvedManifest;
+    /** 宿主持有的内嵌 pi-web 基址（`http://127.0.0.1:<port>`）；插件据此直接回调 /api/*（反向需求 G1） */
+    readonly piwebBaseUrl: string;
     readonly log: (level: LogLevel, message: string, data?: unknown) => void;
     readonly config: PluginConfigApi;
     readonly events: PluginEventsApi;
@@ -144,6 +146,8 @@ export declare function loadPluginModule(entryPath: string): Promise<unknown>;
 export interface GatewayCommonOptions {
     pluginId: string;
     manifest: ResolvedManifest;
+    /** 内嵌 pi-web 基址：转发给插件的 `host.piwebBaseUrl`（反向需求 G1） */
+    piWebBaseUrl: string;
     entryPath: string;
     handlers: GatewayHostHandlers;
     permissions: readonly Permission[];
@@ -178,6 +182,8 @@ export interface GatewayWorkerBoot {
     requestTimeoutMs: number;
     shutdownTimeoutMs: number;
     manifest: ResolvedManifest;
+    /** 内嵌 pi-web 基址：随 boot 下发给 worker，注入插件 `host.piwebBaseUrl` */
+    piWebBaseUrl: string;
 }
 export type WorkerTransportKind = "parentPort" | "processSend";
 /** worker → 宿主传输通道：同一份探测结果同时用于发送与接收 */

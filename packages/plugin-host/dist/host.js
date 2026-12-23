@@ -291,6 +291,7 @@ function createPluginHost(options) {
         const common = {
             pluginId: state.record.id,
             manifest,
+            piWebBaseUrl: options.piWebBaseUrl,
             entryPath: manifest.node,
             handlers,
             permissions: manifest.permissions,

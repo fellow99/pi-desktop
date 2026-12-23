@@ -159,6 +159,7 @@ test("inprocess 网关：invoke 分发到 ui:<method>，emit 双向可达，stop
   const gateway = createInProcessGateway({
     pluginId: "inproc-demo",
     manifest: makeManifest({ id: "inproc-demo", runtime: "inprocess", node: entry, root: dir }),
+    piWebBaseUrl: "http://127.0.0.1:9",
     entryPath: entry,
     handlers: makeHandlers(),
     permissions: ["config.own"],
@@ -200,6 +201,7 @@ test("inprocess：未申报权限只告警（不阻断 host 能力调用）", as
   const gateway = createInProcessGateway({
     pluginId: "inproc-warn",
     manifest: makeManifest({ id: "inproc-warn", runtime: "inprocess", node: entry, root: dir }),
+    piWebBaseUrl: "http://127.0.0.1:9",
     entryPath: entry,
     handlers: makeHandlers(calls),
     permissions: [],
@@ -234,6 +236,7 @@ test("isolated 网关（child_process 退路）：echo / config 往返 + 插件�
   const gateway = createIsolatedGateway({
     pluginId: "iso-demo",
     manifest: makeManifest({ node: entry, root: dir, permissions: ["config.own"] }),
+    piWebBaseUrl: "http://127.0.0.1:9",
     entryPath: entry,
     workerScriptPath: path.join(dir, "runtime", "iso-demo.worker.mjs"),
     spawn: createFallbackSpawn(),
@@ -267,6 +270,7 @@ test("TC-U012 isolated：未申报 native.dialog → permission_denied；申报�
   const denied = createIsolatedGateway({
     pluginId: "iso-denied",
     manifest: makeManifest({ id: "iso-denied", node: entry, root: dir, permissions: [] }),
+    piWebBaseUrl: "http://127.0.0.1:9",
     entryPath: entry,
     workerScriptPath: path.join(dir, "runtime", "iso-denied.worker.mjs"),
     spawn: createFallbackSpawn(),
@@ -281,6 +285,7 @@ test("TC-U012 isolated：未申报 native.dialog → permission_denied；申报�
   const allowed = createIsolatedGateway({
     pluginId: "iso-allowed",
     manifest: makeManifest({ id: "iso-allowed", node: entry, root: dir, permissions: ["native.dialog"] }),
+    piWebBaseUrl: "http://127.0.0.1:9",
     entryPath: entry,
     workerScriptPath: path.join(dir, "runtime", "iso-allowed.worker.mjs"),
     spawn: createFallbackSpawn(),
@@ -303,6 +308,61 @@ test("TC-U012 isolated：未申报 native.dialog → permission_denied；申报�
     await denied.stop();
     await allowed.stop();
     await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("piwebBaseUrl 转发：inprocess 与 isolated 模式下插件均能读到宿主基址（反向需求 G1）", async () => {
+  const entrySource = `export default function (host) {
+     host.events.on("ui:baseUrl", () => host.piwebBaseUrl);
+   }
+  `;
+  const inprocDir = await makeTempDir("pi-gateway-baseurl-inproc-");
+  const inprocEntry = path.join(inprocDir, "plugin.mjs");
+  await fs.writeFile(inprocEntry, entrySource, "utf8");
+
+  const inproc = createInProcessGateway({
+    pluginId: "baseurl-inproc",
+    manifest: makeManifest({ id: "baseurl-inproc", runtime: "inprocess", node: inprocEntry, root: inprocDir }),
+    piWebBaseUrl: "http://127.0.0.1:4321",
+    entryPath: inprocEntry,
+    handlers: makeHandlers(),
+    permissions: [],
+    onEvent: () => undefined,
+    onLog: () => undefined,
+    onWarn: () => undefined,
+  });
+  try {
+    await inproc.start();
+    assert.deepEqual(await inproc.invoke("baseUrl", undefined), "http://127.0.0.1:4321");
+  } finally {
+    await inproc.stop();
+    await fs.rm(inprocDir, { recursive: true, force: true });
+  }
+
+  const isoDir = await makeTempDir("pi-gateway-baseurl-iso-");
+  const isoEntry = path.join(isoDir, "plugin.mjs");
+  await fs.writeFile(isoEntry, entrySource, "utf8");
+
+  const isolated = createIsolatedGateway({
+    pluginId: "baseurl-iso",
+    manifest: makeManifest({ id: "baseurl-iso", runtime: "isolated", node: isoEntry, root: isoDir, permissions: [] }),
+    piWebBaseUrl: "http://127.0.0.1:4321",
+    entryPath: isoEntry,
+    workerScriptPath: path.join(isoDir, "runtime", "baseurl-iso.worker.mjs"),
+    spawn: createFallbackSpawn(),
+    handlers: makeHandlers(),
+    permissions: [],
+    onEvent: () => undefined,
+    onLog: () => undefined,
+    onWarn: () => undefined,
+    readyTimeoutMs: 15_000,
+  });
+  try {
+    await isolated.start();
+    assert.deepEqual(await isolated.invoke("baseUrl", undefined), "http://127.0.0.1:4321");
+  } finally {
+    await isolated.stop();
+    await fs.rm(isoDir, { recursive: true, force: true });
   }
 });
 
