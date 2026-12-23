@@ -13,7 +13,7 @@
 | 生成方式 | 独立 detached worktree `git worktree add --detach .tmp/wt-0241 v0.24.1`；`v0.23.0` 补丁 `git apply`（零 reject）→ `git commit` → `git diff HEAD^ HEAD > patches/v0.24.1/<同名>.patch`；全目录 **UTF-8 / LF** |
 | 上游变更（v0.23.0→v0.24.1） | 197 文件 / 45 提交：升级 pi 1.11.0（新模型 + `@` 菜单路径不带 `@`，#2202）、通知开关 Settings ‧ General（#2171）、顶栏面板 Esc/点外关闭（#2205）、工具卡片统一默认折叠（`8a119efe`，v0.24.1）、子 agent 命令环境/worktree 隔离（#2175/#2176）、终端不再继承 PORT（#2191）、`AppShell.tsx` +140 / `SettingsPanel.tsx` +40 / i18n 四包各 +15 |
 | 冲突与处置 | **零冲突**：全部 hunk 在 v0.24.1 上下文下干净落位（AppShell/SettingsPanel/i18n 插入点行号顺移，语义逐字不变）；`TabBar.tsx`、`lib/plugin-registry.ts`、`lib/settings-navigation.ts` 等补丁所有权文件上游零改动 |
-| 验证 | ① pristine v0.24.1 worktree `git apply --check` + `git apply` 全绿；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空；③ i18n 键集校验：补丁新增 `plugins.{applied,apply,applying,hide,loading,secretSet,show}` 七键 ⊆ en / zh-CN / zh-TW / ko / ru 五包 |
+| 验证 | ① pristine v0.24.1 worktree `git apply --check` + `git apply` 全绿；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空；③ i18n 键集校验：补丁新增 `plugins.{applied,apply,applying,hide,loading,secretSet,show}` 七键 ⊆ en / zh-CN / zh-TW / ko / ru / ar 六包 |
 
 ## 0.1 P301-1 已撤销（2026-12）
 

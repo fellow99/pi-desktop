@@ -28,3 +28,8 @@ Thumbs.db
 .codegraph
 .playwright-mcp
 .sisyphus
+
+# 本会话构建日志与临时 worktree
+/build-*.log
+/pkg-*.log
+/.tmp
