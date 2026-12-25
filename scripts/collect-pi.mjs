@@ -199,16 +199,13 @@ function rotate(staging) {
       process.exit(3);
     }
     const result = mod.rotatePreviewSecrets(${JSON.stringify(join(staging, '.next'))});
-    if (result && result.ok) { console.log('[pi-desktop][collect-pi] 预览密钥已轮换'); process.exit(0); }
-    const warning = typeof mod.getRotationWarning === 'function'
-      ? mod.getRotationWarning(result && result.reason)
-      : '原因：' + (result && result.reason);
-    console.error('[pi-desktop][collect-pi] 预览密钥轮换失败：' + warning);
+    if (result && result.ok) { console.log('[pi-desktop][collect-pi] 预览密钥已轮换（双清单）'); process.exit(0); }
+    console.error('[pi-desktop][collect-pi] 预览密钥轮换失败：' + (result && result.file ? result.file + '：' : '') + (result && result.reason));
     process.exit(4);
   `;
   const result = spawnSync(process.execPath, ['-e', script], { stdio: 'inherit' });
   if (result.status !== 0) {
-    log('⚠️ 预览密钥轮换未成功：运行时（host.ts）还会再轮换一次；若运行时目录不可写则必须修掉此问题（安全）。');
+    fail('预览密钥轮换失败，中止构建（安全门禁）');
   }
 }
 

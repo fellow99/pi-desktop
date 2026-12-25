@@ -131,22 +131,18 @@ export function rotatePreviewSecrets(piDistRoot: string): void {
     throw new Error(`pi-web 密钥轮换脚本缺失：${rotatePath}`);
   }
   const mod = requireCjs(rotatePath) as {
-    rotatePreviewSecrets?: (nextDir: string) => { ok?: boolean; reason?: string } | undefined;
-    getRotationWarning?: (reason?: string) => string;
+    rotatePreviewSecrets?: (nextDir: string) => { ok?: boolean; reason?: string; file?: string } | undefined;
   };
   if (typeof mod.rotatePreviewSecrets !== 'function') {
     throw new Error(`${rotatePath} 未导出 rotatePreviewSecrets（上游接口变化？）`);
   }
   const result = mod.rotatePreviewSecrets(join(piDistRoot, '.next'));
   if (result && result.ok) {
-    logInfo('预览密钥已轮换（.next/prerender-manifest.json）');
+    logInfo('预览密钥已轮换（.next/prerender-manifest.json 与 .next/server/preview-props.json）');
     return;
   }
-  const warning =
-    typeof mod.getRotationWarning === 'function'
-      ? mod.getRotationWarning(result?.reason)
-      : `原因：${result?.reason ?? '未知'}`;
-  logWarn(`预览密钥轮换失败：\n${warning}`);
+  const where = result?.file ? `${result.file}：` : '';
+  throw new Error(`预览密钥轮换失败，拒绝启动 Next（${where}${result?.reason ?? '未知'}）`);
 }
 
 function httpGetOnce(
