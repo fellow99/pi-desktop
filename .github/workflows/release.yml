@@ -28,11 +28,11 @@ env:
   # 上游基线：上游仓库**没有** `Branch_v1.5.0` / `Branch_v0.15.0` 这类分支，等同物是 **tag**；
   # 除按 tag 克隆外还断言 commit SHA（与 upstream.lock.json 一致）——上游重打 tag 会立刻失败（fail-visible）。
   PI_REPO: https://github.com/earendil-works/pi.git
-  PI_REF: v1.11.0
-  PI_SHA: 968e93846beaa5c881d32ed95dd8b7be072e323f
+  PI_REF: v1.12.0
+  PI_SHA: 145f6b3a1f9239e82e587ad60a17290227ae1b55
   PI_WEB_REPO: https://github.com/agegr/pi-web.git
-  PI_WEB_REF: v0.25.0
-  PI_WEB_SHA: 167d493f94a52682f70fe63bbc918cd8792886b7
+  PI_WEB_REF: v0.26.1
+  PI_WEB_SHA: 5e5d582f24409adcbe4f81cdb22e485f3bc66696
 
 jobs:
   build:

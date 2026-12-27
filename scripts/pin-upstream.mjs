@@ -74,7 +74,7 @@ function main() {
     },
     upstream: [describeRepo('pi', join(REPO_PARENT, 'pi')), describeRepo('pi-web', join(REPO_PARENT, 'pi-web'))],
     // 本工程基线（docs/工程规划.md 文档头）——与 sibling 的实际 commit 一起记录，便于复核漂移。
-    baseline: { pi: 'v1.11.0 (Branch_v1.11.0)', piWeb: 'v0.25.0 (Branch_v0.25.0)' },
+    baseline: { pi: 'v1.12.0 (Branch_v1.12.0)', piWeb: 'v0.26.1 (Branch_v0.26.1)' },
   };
 
   for (const repo of payload.upstream) {
