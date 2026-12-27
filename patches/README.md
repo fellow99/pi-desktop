@@ -5,6 +5,16 @@
 > 当前上游基线：`pi-web` tag **`v0.25.0`**（commit `167d493f`）。
 
 
+## 0.0 v0.26.1 rebase 记录（2026-12-28）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.26.1`**（`5e5d582f`）· `pi` tag **`v1.12.0`**（`145f6b3a1f`） |
+| 生成方式 | 独立 detached worktree @ `v0.26.1`；`v0.25.0` 补丁逐条 `git apply --reject` → 冲突 hunk 手工重放 → 逐条 commit → `git diff HEAD~1 HEAD > patches/v0.26.1/<同名>.patch`；UTF-8 / LF |
+| 上游变更（v0.25.0→v0.26.1） | 63 提交 / 250 文件：安卓应用与手机远程访问（beta，#2361）、升级 pi 1.12.0（#2337）、粘贴文件附件（#2314）、Markdown 预览引用（#2354）、系统提示词面板（#2279）、隐藏文件夹排最后（#2318）、移动端 Back 分层关闭（#2278）、会话导出改进程内（#2311）、CLI 启动不写安装目录（#2381）、终端跟随应用主题（#2375）等 UI/性能/安全修复 |
+| 冲突与处置 | `SettingsPanel.tsx`（plugin-platform）上下文冲突：上游 #2278 新增 `dropPageEntries` import 并改 `usePhoneSettingsLevel` 返回值（移除 `atEntryLevel`）；手工重放保留上游 #2278 语义与本工程插件设置分区语义 |
+| 验证 | pristine v0.26.1 worktree 顺序 apply 全绿（1/1）；反序 reverse 后 `git status --porcelain` 为空 |
+
 ## 0.0 v0.25.0 rebase 记录（2026-12-25）
 
 | 项 | 内容 |
