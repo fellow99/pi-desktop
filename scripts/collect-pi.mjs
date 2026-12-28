@@ -192,7 +192,20 @@ function prune(staging, args) {
 function rotate(staging) {
   const rotatePath = join(staging, 'bin', 'rotate-preview-secrets.js');
   if (!existsSync(rotatePath)) {
-    log('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过');
+    // 仅 pi-web ≥ 0.26.1 才允许跳过（该版本起上游 #2381 用请求头守卫替代轮换）；
+    // 更旧版本缺脚本是产物损坏，必须 fail-visible。
+    let version = '';
+    try {
+      version = JSON.parse(readFileSync(join(staging, 'package.json'), 'utf8')).version ?? '';
+    } catch (err) {
+      fail(`读取 pi-web 版本失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+    const okVersion = m ? (Number(m[1]) > 0 || Number(m[2]) > 26 || (Number(m[2]) === 26 && Number(m[3]) >= 1)) : false;
+    if (!okVersion) {
+      fail(`上游密钥轮换脚本缺失且 pi-web 版本为 ${version || '未知'}（< 0.26.1 不允许跳过）：${rotatePath}`);
+    }
+    log('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过（运行时请求头守卫由 host.ts 安装）');
     return;
   }
   const script = `

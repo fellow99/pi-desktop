@@ -1,8 +1,8 @@
 import { session as electronSession, type Session } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { get as httpGet, type IncomingMessage } from 'node:http';
+import { existsSync, readFileSync } from 'node:fs';
+import { get as httpGet, Server as HttpServer, type IncomingMessage } from 'node:http';
 import { createRequire } from 'node:module';
 import { createServer as createNetServer } from 'node:net';
 import { join, resolve, sep } from 'node:path';
@@ -120,6 +120,47 @@ async function loadModule(absPath: string): Promise<Record<string, unknown>> {
 }
 
 /**
+ * 丢弃 `x-prerender-revalidate` 请求头（镜像上游 pi-web v0.26.1 `bin/next-server.js` #2381）。
+ * Next 对携带构建期 previewModeId 的请求会跳过 proxy.ts（密码与 Host/Origin 围栏）；
+ * 上游 CLI 入口在加载 Next 前 hook `http.Server.prototype.emit` 删除该头，但我们的壳走
+ * `next/dist/server/lib/start-server.js` 的进程内 `startServer`，不经过 `bin/next-server.js`，
+ * 因此必须在壳内安装同一 hook（且必须在加载 Next 之前）。
+ */
+let prerenderHeaderGuardInstalled = false;
+export function installPrerenderHeaderGuard(): void {
+  if (prerenderHeaderGuardInstalled) return;
+  prerenderHeaderGuardInstalled = true;
+  const proto = HttpServer.prototype as unknown as {
+    emit: (this: HttpServer, event: string | symbol, ...args: unknown[]) => boolean;
+  };
+  const originalEmit = proto.emit;
+  proto.emit = function (this: HttpServer, event: string | symbol, ...args: unknown[]): boolean {
+    if (event === 'request' || event === 'upgrade') {
+      const req = args[0] as { headers?: Record<string, unknown> } | undefined;
+      if (req?.headers) delete req.headers['x-prerender-revalidate'];
+    }
+    return originalEmit.apply(this, [event, ...args]);
+  };
+  logInfo('已安装 x-prerender-revalidate 请求头丢弃守卫（进程内 Next 启动路径，#2381）');
+}
+
+/** 读取 pi-dist 的 pi-web 版本，判断是否 ≥ 0.26.1（上游 #2381 起不再随包 rotate-preview-secrets.js）。 */
+function piWebAtLeast0261(root: string): boolean {
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string };
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(pkg.version ?? '');
+    if (!m) return false;
+    const major = Number(m[1]);
+    const minor = Number(m[2]);
+    const patch = Number(m[3]);
+    return major > 0 || minor > 26 || (minor === 26 && patch >= 1);
+  } catch (err) {
+    logWarn(`读取 pi-web 版本失败：${describeError(err)}`);
+    return false;
+  }
+}
+
+/**
  * 预览密钥轮换：复用上游 `bin/rotate-preview-secrets.js`（**不重新实现**）。
  * 它把 `.next/prerender-manifest.json` 里构建期固化的 previewModeId / 签名密钥 / 加密密钥
  * 换成随机值；否则任何拿到发布包的人都能用 `x-prerender-revalidate` 头跳过 proxy.ts 的
@@ -130,7 +171,11 @@ export function rotatePreviewSecrets(piDistRoot: string): void {
   if (!existsSync(rotatePath)) {
     // pi-web v0.26.1 (#2381) 已删除该脚本：改为丢弃 x-prerender-revalidate 头，
     // 启动时不再写 .next，因此这里无需轮换（旧版 pi-dist 仍按原路径轮换）。
-    logInfo('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过');
+    // 仅当 pi-web 版本 ≥ 0.26.1 才允许跳过：旧版本缺脚本是产物损坏（fail-visible）。
+    if (!piWebAtLeast0261(piDistRoot)) {
+      throw new Error(`pi-web 密钥轮换脚本缺失：${rotatePath}（pi-web < 0.26.1 时不允许跳过）`);
+    }
+    logInfo('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过（进程内请求头守卫已安装）');
     return;
   }
   const mod = requireCjs(rotatePath) as {
@@ -480,6 +525,7 @@ export async function startHost(options: StartHostOptions): Promise<PiWebServer>
   process.env.PI_WEB_PASSWORD = password;
   logInfo(`PI_WEB_HOSTNAME = ${hostname}｜PI_WEB_PASSWORD = ${password.length} 字符（不回显）`);
 
+  installPrerenderHeaderGuard();
   rotatePreviewSecrets(resolve(options.piDistRoot));
 
   const forcedMode = process.env.PI_DESKTOP_HOST_MODE;
