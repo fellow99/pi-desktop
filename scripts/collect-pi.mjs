@@ -191,7 +191,10 @@ function prune(staging, args) {
 /** 预览密钥轮换：复用上游脚本，作用于 staging 副本 */
 function rotate(staging) {
   const rotatePath = join(staging, 'bin', 'rotate-preview-secrets.js');
-  if (!existsSync(rotatePath)) fail(`上游密钥轮换脚本缺失：${rotatePath}`);
+  if (!existsSync(rotatePath)) {
+    log('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过');
+    return;
+  }
   const script = `
     const mod = require(${JSON.stringify(rotatePath)});
     if (typeof mod.rotatePreviewSecrets !== 'function') {

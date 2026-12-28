@@ -128,7 +128,10 @@ async function loadModule(absPath: string): Promise<Record<string, unknown>> {
 export function rotatePreviewSecrets(piDistRoot: string): void {
   const rotatePath = join(piDistRoot, 'bin', 'rotate-preview-secrets.js');
   if (!existsSync(rotatePath)) {
-    throw new Error(`pi-web 密钥轮换脚本缺失：${rotatePath}`);
+    // pi-web v0.26.1 (#2381) 已删除该脚本：改为丢弃 x-prerender-revalidate 头，
+    // 启动时不再写 .next，因此这里无需轮换（旧版 pi-dist 仍按原路径轮换）。
+    logInfo('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过');
+    return;
   }
   const mod = requireCjs(rotatePath) as {
     rotatePreviewSecrets?: (nextDir: string) => { ok?: boolean; reason?: string; file?: string } | undefined;
