@@ -98,7 +98,6 @@ function verifyArtifacts(source) {
     join(source, '.next', 'server'),
     join(source, 'node_modules', 'next', 'dist', 'server', 'lib', 'start-server.js'),
     join(source, 'node_modules', '@earendil-works', 'pi-coding-agent', 'dist', 'index.js'),
-    join(source, 'bin', 'rotate-preview-secrets.js'),
   ];
   const missing = required.filter((path) => !existsSync(path));
   if (missing.length > 0) {

@@ -2,8 +2,38 @@
 
 > 原则：**补丁是结论，不是快捷方式**。每一条都必须写明「触发条件 / 实施时机 / 替代方案」，
 > 并占用全局唯一编号（编号只增不改、不复用）。
-> 当前上游基线：`pi-web` tag **`v0.22.2`**（commit `a2d25269`）。
+> 当前上游基线：`pi-web` tag **`v0.26.1`**（commit `5e5d582f`）· `pi` tag **`v1.12.0`**。
 
+
+## 0.0 v0.26.1 rebase 记录（2026-12-28）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.26.1`**（`5e5d582f`）· `pi` tag **`v1.12.0`**（`145f6b3a1f`） |
+| 生成方式 | 独立 detached worktree @ `v0.26.1`；`v0.25.0` 补丁逐条 `git apply --reject` → 冲突 hunk 手工重放 → 逐条 commit → `git diff HEAD~1 HEAD > patches/v0.26.1/<同名>.patch`；UTF-8 / LF |
+| 上游变更（v0.25.0→v0.26.1） | 63 提交 / 250 文件：安卓应用与手机远程访问（beta，#2361）、升级 pi 1.12.0（#2337）、粘贴文件附件（#2314）、Markdown 预览引用（#2354）、系统提示词面板（#2279）、隐藏文件夹排最后（#2318）、移动端 Back 分层关闭（#2278）、会话导出改进程内（#2311）、CLI 启动不写安装目录（#2381）、终端跟随应用主题（#2375）等 UI/性能/安全修复 |
+| 冲突与处置 | `SettingsPanel.tsx`（plugin-platform）上下文冲突：上游 #2278 新增 `dropPageEntries` import 并改 `usePhoneSettingsLevel` 返回值（移除 `atEntryLevel`）；手工重放保留上游 #2278 语义与本工程插件设置分区语义 |
+| 验证 | pristine v0.26.1 worktree 顺序 apply 全绿（1/1）；反序 reverse 后 `git status --porcelain` 为空 |
+
+## 0.0 v0.25.0 rebase 记录（2026-12-25）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.25.0`**（`167d493f`）· `pi` tag **`v1.11.0`**（`968e93846b`，与上轮相同） |
+| 生成方式 | 独立 detached worktree @ `v0.25.0`；`v0.24.1` 补丁 `git apply --reject` → 冲突 hunk 手工重放 → 逐条 commit → `git diff HEAD~1 HEAD > patches/v0.25.0/<同名>.patch`；UTF-8 / LF |
+| 上游变更（v0.24.1→v0.25.0） | 51 提交 / 206 文件 / +6596 −1006：预览密钥双清单轮换且失败中止启动（`0f36ef55`）、Android Back 用 `CloseWatcher` 关闭抽屉/右面板/Settings 子级/目录选择器（`#2229`）、打包启动器登录自启动/菜单检查更新（`#2275`/`#2231`）、i18n 懒加载（`#2216`）及大量 UI/性能修复 |
+| 冲突与处置 | `components/SettingsPanel.tsx` **2 处上下文冲突**：上游新增 `useBackToClose` import 与 `usePhoneSettingsLevel.atEntryLevel`；手工重放保留上游新增并补回补丁的 `useSyncExternalStore` import 与 `sectionRequiresProjectSection`/`NO_PLUGIN_SECTIONS` 定义；其余文件（`AppShell.tsx`、`i18n` 六语等）带 offset 干净应用 |
+| 验证 | pristine v0.25.0 worktree 顺序 `git apply --check` + `git apply` 全绿（1/1）；反序 `git apply --reverse` 后 `git status --porcelain` 为空 |
+
+## 0.0 v0.24.1 rebase 记录（2026-12-24）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.24.1`**（`216256170b`，`Release v0.24.1`）· `pi` tag **`v1.11.0`**（`968e93846b`） |
+| 生成方式 | 独立 detached worktree `git worktree add --detach .tmp/wt-0241 v0.24.1`；`v0.23.0` 补丁 `git apply`（零 reject）→ `git commit` → `git diff HEAD^ HEAD > patches/v0.24.1/<同名>.patch`；全目录 **UTF-8 / LF** |
+| 上游变更（v0.23.0→v0.24.1） | 197 文件 / 45 提交：升级 pi 1.11.0（新模型 + `@` 菜单路径不带 `@`，#2202）、通知开关 Settings ‧ General（#2171）、顶栏面板 Esc/点外关闭（#2205）、工具卡片统一默认折叠（`8a119efe`，v0.24.1）、子 agent 命令环境/worktree 隔离（#2175/#2176）、终端不再继承 PORT（#2191）、`AppShell.tsx` +140 / `SettingsPanel.tsx` +40 / i18n 四包各 +15 |
+| 冲突与处置 | **零冲突**：全部 hunk 在 v0.24.1 上下文下干净落位（AppShell/SettingsPanel/i18n 插入点行号顺移，语义逐字不变）；`TabBar.tsx`、`lib/plugin-registry.ts`、`lib/settings-navigation.ts` 等补丁所有权文件上游零改动 |
+| 验证 | ① pristine v0.24.1 worktree `git apply --check` + `git apply` 全绿；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空；③ i18n 键集校验：补丁新增 `plugins.{applied,apply,applying,hide,loading,secretSet,show}` 七键 ⊆ en / zh-CN / zh-TW / ko / ru / ar 六包 |
 
 ## 0.1 P301-1 已撤销（2026-12）
 

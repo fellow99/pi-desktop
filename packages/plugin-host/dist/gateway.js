@@ -401,7 +401,7 @@ function createInProcessGateway(options) {
     }
     const api = {
         manifest: options.manifest,
-        piwebBaseUrl: options.piwebBaseUrl,
+        piwebBaseUrl: options.piWebBaseUrl,
         log: (level, message, data) => {
             options.onLog(level, message, data);
         },
@@ -774,7 +774,7 @@ function normalizeInit(init) {
 
 const api = {
   manifest: BOOT.manifest,
-  piwebBaseUrl: BOOT.piwebBaseUrl,
+  piwebBaseUrl: BOOT.piWebBaseUrl,
   log(level, message, data) {
     send({ type: "log", level: String(level), message: String(message), data: data });
   },
@@ -1020,11 +1020,11 @@ function createIsolatedGateway(options) {
             const boot = {
                 protocolVersion: exports.GATEWAY_PROTOCOL_VERSION,
                 pluginId: options.pluginId,
-                piwebBaseUrl: options.piwebBaseUrl,
                 entryUrl: (0, node_url_1.pathToFileURL)(options.entryPath).href,
                 requestTimeoutMs,
                 shutdownTimeoutMs,
                 manifest: options.manifest,
+                piWebBaseUrl: options.piWebBaseUrl,
             };
             try {
                 await (0, promises_1.mkdir)((0, node_path_1.dirname)(options.workerScriptPath), { recursive: true });

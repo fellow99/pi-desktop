@@ -191,7 +191,23 @@ function prune(staging, args) {
 /** 预览密钥轮换：复用上游脚本，作用于 staging 副本 */
 function rotate(staging) {
   const rotatePath = join(staging, 'bin', 'rotate-preview-secrets.js');
-  if (!existsSync(rotatePath)) fail(`上游密钥轮换脚本缺失：${rotatePath}`);
+  if (!existsSync(rotatePath)) {
+    // 仅 pi-web ≥ 0.26.1 才允许跳过（该版本起上游 #2381 用请求头守卫替代轮换）；
+    // 更旧版本缺脚本是产物损坏，必须 fail-visible。
+    let version = '';
+    try {
+      version = JSON.parse(readFileSync(join(staging, 'package.json'), 'utf8')).version ?? '';
+    } catch (err) {
+      fail(`读取 pi-web 版本失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+    const okVersion = m ? (Number(m[1]) > 0 || Number(m[2]) > 26 || (Number(m[2]) === 26 && Number(m[3]) >= 1)) : false;
+    if (!okVersion) {
+      fail(`上游密钥轮换脚本缺失且 pi-web 版本为 ${version || '未知'}（< 0.26.1 不允许跳过）：${rotatePath}`);
+    }
+    log('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过（运行时请求头守卫由 host.ts 安装）');
+    return;
+  }
   const script = `
     const mod = require(${JSON.stringify(rotatePath)});
     if (typeof mod.rotatePreviewSecrets !== 'function') {
@@ -199,16 +215,13 @@ function rotate(staging) {
       process.exit(3);
     }
     const result = mod.rotatePreviewSecrets(${JSON.stringify(join(staging, '.next'))});
-    if (result && result.ok) { console.log('[pi-desktop][collect-pi] 预览密钥已轮换'); process.exit(0); }
-    const warning = typeof mod.getRotationWarning === 'function'
-      ? mod.getRotationWarning(result && result.reason)
-      : '原因：' + (result && result.reason);
-    console.error('[pi-desktop][collect-pi] 预览密钥轮换失败：' + warning);
+    if (result && result.ok) { console.log('[pi-desktop][collect-pi] 预览密钥已轮换（双清单）'); process.exit(0); }
+    console.error('[pi-desktop][collect-pi] 预览密钥轮换失败：' + (result && result.file ? result.file + '：' : '') + (result && result.reason));
     process.exit(4);
   `;
   const result = spawnSync(process.execPath, ['-e', script], { stdio: 'inherit' });
   if (result.status !== 0) {
-    log('⚠️ 预览密钥轮换未成功：运行时（host.ts）还会再轮换一次；若运行时目录不可写则必须修掉此问题（安全）。');
+    fail('预览密钥轮换失败，中止构建（安全门禁）');
   }
 }
 

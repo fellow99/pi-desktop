@@ -432,8 +432,8 @@ export function createPluginHost(options: CreatePluginHostOptions): PluginHost {
     };
     const common = {
       pluginId: state.record.id,
-      piwebBaseUrl: options.piWebBaseUrl,
       manifest,
+      piWebBaseUrl: options.piWebBaseUrl,
       entryPath: manifest.node,
       handlers,
       permissions: manifest.permissions,
