@@ -262,12 +262,16 @@ const main = async () => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 20000);
     let text = '';
+    let rawBytes = 0;
     let contentLength = 0;
     try {
-      const res = await fetch('/api/terminal/' + id + '/events', { signal: ctrl.signal, headers: { accept: 'text/event-stream' } });
+      // pi-web 0.26.x: 所有终端共用一个 SSE 流 /api/terminal/events?t=<id>[:<offset>]，
+      // 事件为 data: {"type":"output","data":"...","id":"..."}（旧接口 /api/terminal/<id>/events 已移除）。
+      const res = await fetch('/api/terminal/events?t=' + encodeURIComponent(id), { signal: ctrl.signal, headers: { accept: 'text/event-stream' } });
       const contentType = res.headers.get('content-type') ?? '';
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
+      let buffer = '';
       // 先写命令，再从流里读回显（Windows 上是 cmd / PowerShell，命令用 echo 最稳）
       void fetch('/api/terminal/' + id, {
         method: 'POST',
@@ -278,8 +282,23 @@ const main = async () => {
       while (Date.now() < deadline && !text.includes(marker)) {
         const chunk = await reader.read();
         if (chunk.done) break;
-        contentLength += chunk.value?.length ?? 0;
-        text += decoder.decode(chunk.value ?? new Uint8Array(), { stream: true });
+        rawBytes += chunk.value?.length ?? 0;
+        buffer += decoder.decode(chunk.value ?? new Uint8Array(), { stream: true });
+        let sep;
+        while ((sep = buffer.indexOf('\\n\\n')) !== -1) {
+          const frame = buffer.slice(0, sep);
+          buffer = buffer.slice(sep + 2);
+          for (const line of frame.split('\\n')) {
+            if (!line.startsWith('data:')) continue;
+            try {
+              const ev = JSON.parse(line.slice(5).trim());
+              if (ev && ev.type === 'output' && typeof ev.data === 'string') {
+                contentLength += ev.data.length;
+                text += ev.data;
+              }
+            } catch { /* ignore malformed frame */ }
+          }
+        }
       }
       ctrl.abort();
       const cleaned = text.replace(/\\u001b\\[[0-9;?]*[a-zA-Z]/g, '').replace(/\\s+/g, ' ').trim();
@@ -290,10 +309,11 @@ const main = async () => {
         // 于是连续标记只剩一次 → 健全的终端被判 FAIL。改为：只要流里出现标记即算通过
         // （标记只有在命令真的被执行后才有机会出现），并以 streamBytes > 0 佐证拿到了真实终端输出。
         // ⚠️ 注意：本段代码位于 page.evaluate 的模板字符串内，注释里**不能出现反引号**（会截断模板）。
-        ok: text.includes(marker) && contentLength > 0,
+        ok: text.includes(marker) && contentLength > 0 && contentType.includes('text/event-stream'),
         id,
         contentType,
-        streamBytes: contentLength,
+        streamBytes: rawBytes,
+        outputChars: contentLength,
         echoes: cleanedCount,
         tail: cleaned.slice(-120),
       };
