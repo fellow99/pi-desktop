@@ -10,10 +10,10 @@
 | 项 | 内容 |
 |---|---|
 | 上游基线 | `pi-web` tag **`v0.27.0`**（`5b5b6ff0`）· `pi` tag **`v1.12.0`**（`145f6b3a1f`） |
-| 生成方式 | 独立 detached worktree @ `v0.27.0`；`v0.26.1` 补丁逐条 `git apply --reject` → 冲突 hunk 手工重放 → 逐条 commit → `git diff` 导出 `patches/v0.27.0/<同名>.patch`；UTF-8 / LF |
+| 生成方式 | 独立 detached worktree @ `v0.27.0`；补丁文本干净应用，按新基线重生成并手工补入 `fr.ts` 七键 → commit → `git diff` 导出 `patches/v0.27.0/<同名>.patch`；UTF-8 / LF |
 | 上游变更（v0.26.1→v0.27.0） | 177 提交 / 528 文件：手机远程访问增强、长会话/多任务性能优化、通知增强、远程桌面插件、复制会话到其他项目、项目移动关联新路径、失败重试、法语界面（新增 `lib/i18n/messages/fr.ts`）、双会话 cookie（#2476）、目录选择器键盘导航（#2597）等 |
 | 冲突与处置 | `0001-plugin-platform` 文本干净应用；上游新增法语包 `fr.ts`，补丁新增的 7 个 `plugins.*` 键同步补入 `fr.ts`（否则 `registry.test.mjs` 与 `next build` 失败） |
-| 验证 | pristine v0.27.0 worktree 顺序 apply 全绿（1/1）；反序 reverse 后 `git status --porcelain` 为空；i18n 七语言包键集/占位符一致 |
+| 验证 | pristine v0.27.0 worktree 顺序 apply 全绿（1/1）；反序 reverse 后 `git status --porcelain` 为空；i18n 七语言包键集/占位符一致；`tsc --noEmit` 通过 |
 
 ## 0.0 v0.26.1 rebase 记录（2026-12-28）
 
@@ -149,17 +149,17 @@
 
 | 项 | 内容 |
 |---|---|
-| 文件 | `patches/v0.22.0/0001-plugin-platform.patch`（UTF-8 / LF） |
+| 文件 | `patches/v0.27.0/0001-plugin-platform.patch`（UTF-8 / LF） |
 | 全局编号 | `P014-1` |
-| 打补丁的上游 | `pi-web` tag **`v0.22.0`**（`50ce24a3`，`Release v0.22.0`） |
-| 触及文件 | 新增 `lib/plugin-registry.ts`、`lib/plugin-host-bridge.ts`、`components/PluginTab.tsx`、`components/PluginSettingsSection.tsx`、`app/api/platform-plugins/{route.ts,events/route.ts,[id]/{invoke,ui,config}/route.ts}`；改 `components/AppShell.tsx`（`panelTabs` 增 `kind:"plugin"` 来源）、`components/TabBar.tsx`（`Tab.kind` 增 `plugin`）、`components/SettingsPanel.tsx`（分区注册表化）、`lib/settings-navigation.ts`（`SettingsSection` 放宽为 `内置 \| \`plugin:${string}\``）、`lib/i18n/messages/{en,zh-CN,zh-TW,ko}.ts`（`plugins.*` 7 键） |
+| 打补丁的上游 | `pi-web` tag **`v0.27.0`**（`5b5b6ff0`，`Release v0.27.0`） |
+| 触及文件 | 新增 `lib/plugin-registry.ts`、`lib/plugin-host-bridge.ts`、`components/PluginTab.tsx`、`components/PluginSettingsSection.tsx`、`app/api/platform-plugins/{route.ts,events/route.ts,[id]/{invoke,ui,config}/route.ts}`；改 `components/AppShell.tsx`（`panelTabs` 增 `kind:"plugin"` 来源）、`components/TabBar.tsx`（`Tab.kind` 增 `plugin`）、`components/SettingsPanel.tsx`（分区注册表化）、`lib/settings-navigation.ts`（`SettingsSection` 放宽为 `内置 \| \`plugin:${string}\``）、`lib/i18n/messages/{en,zh-CN,zh-TW,ko,ru,ar,fr}.ts`（`plugins.*` 7 键） |
 | **触发条件** | 需求 `014-plugin-platform`：pi-web 无 UI 插件插槽（ADR 0008 明确收窄；CONTRIBUTING 拒收 UI slots beyond a web card）。插件平台需要两个槽：右侧面板标签页与设置分区，且设置分区必须能**按插件动态注册**（不能每个插件打一条补丁） |
 | **实施时机** | `scripts/prepare-next.mjs` 阶段 **1b**：`next build` 之前幂等应用，构建成功后 `finally` 自动回退（`../pi-web` 在构建窗口外保持 pristine） |
 | **替代方案** | ① 复用 web cards —— 只替换工具卡/命令卡的卡体，无法新增面板标签与设置分区（否决）；② 运行时 DOM 注入 —— 依赖上游 DOM、React 重渲染会丢弃、升级静默失效（否决，301 plan §3.4 同结论）；③ 每插件一条补丁 —— 漂移面随插件数线性增长（否决） |
 | **为什么路径是 `/api/platform-plugins/**`** | `/api/plugins/**` 已被 pi-web 自身占用（pi 包管理：`pi install`、Settings › Plugins 列表）。两套概念必须分路径，MUST NOT 复用 |
 | **往返校验** | 应用前记录受影响文件 SHA-256 → 应用 → 反向 → 断言逐文件还原 → 再正式应用；冲突即硬失败（绝不 `--3way`） |
 | **生成方式** | 独立 detached worktree（`git -C ../pi-web worktree add --detach ../.tmp/wt-014 v0.21.0`），在 worktree 内实现并 `tsc --noEmit` 通过 → 提交 → `git diff HEAD^ HEAD` 取补丁（不经 PowerShell 重定向，避免 UTF-16） |
-| **回退方式** | `node scripts/patches.mjs revert`（或 `git -C ../pi-web apply --reverse patches/v0.21.0/0001-plugin-platform.patch`） |
+| **回退方式** | `node scripts/patches.mjs revert`（或 `git -C ../pi-web apply --reverse patches/v0.27.0/0001-plugin-platform.patch`） |
 | **规格** | 父工程 `specs/014-plugin-platform/{spec,plan,tasks,test-cases}.md`；本工程 `specs/014-plugin-platform/` |
 | **设计** | 父工程 `docs/014-插件机制.md` |
 

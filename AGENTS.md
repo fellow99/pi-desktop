@@ -12,7 +12,7 @@
 （Electron **43.7.9** / Node **24.21.0** / Chromium **150** / ABI **148**）。
 
 核心形态：**Electron 主进程内**跑起 `pi-web` 的 Next 服务器（含 agent 与 `/api/*`），渲染层同源加载该服务的 UI；
-桌面壳补齐托盘 / 原生通知 / 单实例 / 窗口状态 / 产物引导 / 更新引导。**UI 100% 复用上游，0 条上游补丁，不 fork 前端。**
+桌面壳补齐托盘 / 原生通知 / 单实例 / 窗口状态 / 产物引导 / 更新引导。**UI 100% 复用上游，不 fork 前端；仅 1 条构建期上游补丁（`P014-1`，见 `patches/v0.27.0/`）。**
 
 - 应用名 / 可执行名 / ID：`Pi Desktop` / `pi-desktop` / `com.fellow99.pi.desktop`
 - 上游基线：`pi` **v1.12.0** + `pi-web` **v0.27.0**（钉住在 `upstream.lock.json`，该文件不入库）
