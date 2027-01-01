@@ -2,8 +2,18 @@
 
 > 原则：**补丁是结论，不是快捷方式**。每一条都必须写明「触发条件 / 实施时机 / 替代方案」，
 > 并占用全局唯一编号（编号只增不改、不复用）。
-> 当前上游基线：`pi-web` tag **`v0.26.1`**（commit `5e5d582f`）· `pi` tag **`v1.12.0`**。
+> 当前上游基线：`pi-web` tag **`v0.27.0`**（commit `5b5b6ff0`）· `pi` tag **`v1.12.0`**。
 
+
+## 0.0 v0.27.0 rebase 记录（2027-01-01）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.27.0`**（`5b5b6ff0`）· `pi` tag **`v1.12.0`**（`145f6b3a1f`） |
+| 生成方式 | 独立 detached worktree @ `v0.27.0`；`v0.26.1` 补丁逐条 `git apply --reject` → 冲突 hunk 手工重放 → 逐条 commit → `git diff` 导出 `patches/v0.27.0/<同名>.patch`；UTF-8 / LF |
+| 上游变更（v0.26.1→v0.27.0） | 177 提交 / 528 文件：手机远程访问增强、长会话/多任务性能优化、通知增强、远程桌面插件、复制会话到其他项目、项目移动关联新路径、失败重试、法语界面（新增 `lib/i18n/messages/fr.ts`）、双会话 cookie（#2476）、目录选择器键盘导航（#2597）等 |
+| 冲突与处置 | `0001-plugin-platform` 文本干净应用；上游新增法语包 `fr.ts`，补丁新增的 7 个 `plugins.*` 键同步补入 `fr.ts`（否则 `registry.test.mjs` 与 `next build` 失败） |
+| 验证 | pristine v0.27.0 worktree 顺序 apply 全绿（1/1）；反序 reverse 后 `git status --porcelain` 为空；i18n 七语言包键集/占位符一致 |
 
 ## 0.0 v0.26.1 rebase 记录（2026-12-28）
 
