@@ -152,13 +152,14 @@
 | 文件 | `patches/v0.27.0/0001-plugin-platform.patch`（UTF-8 / LF） |
 | 全局编号 | `P014-1` |
 | 打补丁的上游 | `pi-web` tag **`v0.27.0`**（`5b5b6ff0`，`Release v0.27.0`） |
-| 触及文件 | 新增 `lib/plugin-registry.ts`、`lib/plugin-host-bridge.ts`、`components/PluginTab.tsx`、`components/PluginSettingsSection.tsx`、`app/api/platform-plugins/{route.ts,events/route.ts,[id]/{invoke,ui,config}/route.ts}`；改 `components/AppShell.tsx`（`panelTabs` 增 `kind:"plugin"` 来源）、`components/TabBar.tsx`（`Tab.kind` 增 `plugin`）、`components/SettingsPanel.tsx`（分区注册表化）、`lib/settings-navigation.ts`（`SettingsSection` 放宽为 `内置 \| \`plugin:${string}\``）、`lib/i18n/messages/{en,zh-CN,zh-TW,ko,ru,ar,fr}.ts`（`plugins.*` 7 键） |
+| 触及文件 | 新增 `lib/plugin-registry.ts`、`lib/plugin-host-bridge.ts`、`components/PluginTab.tsx`、`components/PluginSettingsSection.tsx`、`components/PluginPanelsMenu.tsx`（第二轮重开菜单）、`app/api/platform-plugins/{route.ts,events/route.ts,[id]/{invoke,ui,config}/route.ts}`；改 `components/AppShell.tsx`（`panelTabs` 增 `kind:"plugin"` 来源 + 右侧面板「插件」重开入口）、`components/TabBar.tsx`（`Tab.kind` 增 `plugin`）、`components/SettingsPanel.tsx`（分区注册表化）、`components/PluginsConfig.tsx`（第二轮：Settings › 插件混合平台插件、「平台」保存目标、平台详情/启停/删除、引导文案）、`lib/settings-navigation.ts`（`SettingsSection` 放宽为 `内置 \| \`plugin:${string}\``）、`lib/i18n/messages/{en,zh-CN,zh-TW,ko,ru,ar,fr}.ts`（`plugins.*` 基础键 + 第二轮平台插件/引导键） |
+| 第二轮更新（2027-01-02） | 同一条 P014-1 补丁扩展：`PluginsConfig.tsx` 整合平台插件维护（FR-014-047/048/049）、`lib/plugin-registry.ts` + `PluginPanelsMenu.tsx` + `AppShell.tsx` 面板重开入口（FR-014-046）；三端副本逐字节同步 |
 | **触发条件** | 需求 `014-plugin-platform`：pi-web 无 UI 插件插槽（ADR 0008 明确收窄；CONTRIBUTING 拒收 UI slots beyond a web card）。插件平台需要两个槽：右侧面板标签页与设置分区，且设置分区必须能**按插件动态注册**（不能每个插件打一条补丁） |
 | **实施时机** | `scripts/prepare-next.mjs` 阶段 **1b**：`next build` 之前幂等应用，构建成功后 `finally` 自动回退（`../pi-web` 在构建窗口外保持 pristine） |
 | **替代方案** | ① 复用 web cards —— 只替换工具卡/命令卡的卡体，无法新增面板标签与设置分区（否决）；② 运行时 DOM 注入 —— 依赖上游 DOM、React 重渲染会丢弃、升级静默失效（否决，301 plan §3.4 同结论）；③ 每插件一条补丁 —— 漂移面随插件数线性增长（否决） |
 | **为什么路径是 `/api/platform-plugins/**`** | `/api/plugins/**` 已被 pi-web 自身占用（pi 包管理：`pi install`、Settings › Plugins 列表）。两套概念必须分路径，MUST NOT 复用 |
 | **往返校验** | 应用前记录受影响文件 SHA-256 → 应用 → 反向 → 断言逐文件还原 → 再正式应用；冲突即硬失败（绝不 `--3way`） |
-| **生成方式** | 独立 detached worktree（`git -C ../pi-web worktree add --detach ../.tmp/wt-014 v0.21.0`），在 worktree 内实现并 `tsc --noEmit` 通过 → 提交 → `git diff HEAD^ HEAD` 取补丁（不经 PowerShell 重定向，避免 UTF-16） |
+| **生成方式** | 独立 detached worktree（第二轮：`git -C ../pi-web worktree add --detach ../.tmp/wt-014-r2 v0.27.0`），在 worktree 内实现并 `tsc --noEmit` / 相关测试通过 → 提交 → `git diff v0.27.0 HEAD` 取补丁（不经 PowerShell 重定向，避免 UTF-16）；三端副本逐字节一致 |
 | **回退方式** | `node scripts/patches.mjs revert`（或 `git -C ../pi-web apply --reverse patches/v0.27.0/0001-plugin-platform.patch`） |
 | **规格** | 父工程 `specs/014-plugin-platform/{spec,plan,tasks,test-cases}.md`；本工程 `specs/014-plugin-platform/` |
 | **设计** | 父工程 `docs/014-插件机制.md` |
