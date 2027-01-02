@@ -16,7 +16,7 @@
 
 - 应用名 / 可执行名 / ID：`Pi Desktop` / `pi-desktop` / `com.fellow99.pi.desktop`
 - 上游基线：`pi` **v1.12.0** + `pi-web` **v0.27.0**（钉住在 `upstream.lock.json`，该文件不入库）
-- 版本：`0.27.0`（tag `v0.27.0`）；补丁目录 `patches/v0.27.0/`（1 条）
+- 版本：`0.27.1`（tag `v0.27.1`）；补丁目录 `patches/v0.27.0/`（1 条）
 
 ## 二、关键目录
 

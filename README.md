@@ -12,7 +12,7 @@
 > instance, window state, artifact bootstrap, update guidance) while the UI is **100% upstream** —
 > no frontend fork.
 
-**Version**: `0.27.0` (tag `v0.27.0`; see [docs/构建验证记录.md](docs/构建验证记录.md))
+**Version**: `0.27.1` (tag `v0.27.1`; patch release on the `0.27.0` baseline; see [docs/构建验证记录.md](docs/构建验证记录.md))
 · **Upstream baseline**: `pi` **v1.12.0** (`Branch_v1.12.0`) + `pi-web` **v0.27.0** (`Branch_v0.27.0`)
 · **Runtime**: Electron **43.7.9** (Node **24.21.0** / Chromium **150.0.7871.250** / ABI **148**)
 · **App name / executable / app ID**: `Pi Desktop` / `pi-desktop` / `com.fellow99.pi.desktop`
