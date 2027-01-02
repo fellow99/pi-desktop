@@ -33,6 +33,20 @@ export interface InstalledPlugin {
 }
 /** 解析 `npm:<spec>` / `git:<url>[@ref]` / 本地路径（含 `file:` 前缀） */
 export declare function parsePluginSource(source: string): PluginSource;
+export interface CommandInvocation {
+    command: string;
+    args: string[];
+    windowsVerbatimArguments?: boolean;
+}
+/**
+ * 构造一次命令执行的调用参数。Windows 上 npm 只有 npm.cmd，execFile("npm") 会报
+ * `spawn npm ENOENT`；因此经 cmd.exe /d /s /c 执行 npm.cmd（逐参数引用），其它平台保持直接 execFile。
+ */
+export declare function buildCommandInvocation(command: string, args: string[], platform?: NodeJS.Platform, comspec?: string): CommandInvocation;
+/** 默认命令执行器（原生 npm / git，不内嵌运行时） */
+export declare function runCommandDefault(command: string, args: string[], options: {
+    cwd?: string;
+}): Promise<string>;
 /** 读取插件包根的 package.json 文本（缺失时给可读错误） */
 export declare function readPluginPackageJson(installRoot: string): Promise<string>;
 /** 解析注册表条目对应的插件代码根（npm → node_modules/<name>；git → 安装目录；本地 → 源目录） */

@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parsePluginSource = parsePluginSource;
+exports.buildCommandInvocation = buildCommandInvocation;
+exports.runCommandDefault = runCommandDefault;
 exports.readPluginPackageJson = readPluginPackageJson;
 exports.resolveInstallRoot = resolveInstallRoot;
 exports.installPlugin = installPlugin;
@@ -72,10 +74,43 @@ function parseGitSpec(specifier) {
     }
     return { url: specifier, ref: null };
 }
+/**
+ * 引用 Windows cmd.exe 命令行参数：仅对含空白或 cmd 元字符的参数加双引号。
+ * 不用 shell:true——Node 会直接 join args，含空格路径会被拆成多个参数。
+ */
+function quoteWindowsArg(arg) {
+    if (arg === "")
+        return '""';
+    if (!/[\s"&|<>^()]/.test(arg))
+        return arg;
+    return `"${arg.replace(/"/g, '""')}"`;
+}
+/**
+ * 构造一次命令执行的调用参数。Windows 上 npm 只有 npm.cmd，execFile("npm") 会报
+ * `spawn npm ENOENT`；因此经 cmd.exe /d /s /c 执行 npm.cmd（逐参数引用），其它平台保持直接 execFile。
+ */
+function buildCommandInvocation(command, args, platform = process.platform, comspec = process.env.ComSpec || "cmd.exe") {
+    if (platform === "win32" && command === "npm") {
+        const line = ["npm.cmd", ...args].map(quoteWindowsArg).join(" ");
+        return {
+            command: comspec,
+            args: ["/d", "/s", "/c", `"${line}"`],
+            windowsVerbatimArguments: true,
+        };
+    }
+    return { command, args };
+}
 /** 默认命令执行器（原生 npm / git，不内嵌运行时） */
 function runCommandDefault(command, args, options) {
+    const invocation = buildCommandInvocation(command, args);
     return new Promise((resolvePromise, rejectPromise) => {
-        (0, node_child_process_1.execFile)(command, args, { cwd: options.cwd, env: process.env, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+        (0, node_child_process_1.execFile)(invocation.command, invocation.args, {
+            cwd: options.cwd,
+            env: process.env,
+            maxBuffer: 16 * 1024 * 1024,
+            windowsHide: true,
+            ...(invocation.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+        }, (error, stdout, stderr) => {
             if (error) {
                 const tail = stderr.trim().split("\n").slice(-5).join("\n");
                 rejectPromise(new Error(`command_failed: ${command} ${args.join(" ")}: ${error.message}${tail ? `\n${tail}` : ""}`));

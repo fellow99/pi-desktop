@@ -8,8 +8,8 @@ export { CONFIG_FILE_MAX_BYTES, CONFIG_SCHEMA_VERSION, createConfigStore, writeJ
 export type { ConfigStoreOptions, PluginConfigStore } from "./config-store";
 export { createPluginRegistry, REGISTRY_CONTRACT, REGISTRY_FILE_MAX_BYTES, REGISTRY_SCHEMA_VERSION, } from "./registry";
 export type { PluginRecord, PluginRegistry, PluginRegistryOptions } from "./registry";
-export { installPlugin, parsePluginSource, readPluginPackageJson, removePluginInstall, resolveInstallRoot, uninstallPlugin, } from "./installer";
-export type { CommandRunner, InstalledPlugin, InstallerOptions, PluginSource, PluginSourceKind, } from "./installer";
+export { buildCommandInvocation, installPlugin, parsePluginSource, runCommandDefault, readPluginPackageJson, removePluginInstall, resolveInstallRoot, uninstallPlugin, } from "./installer";
+export type { CommandInvocation, CommandRunner, InstalledPlugin, InstallerOptions, PluginSource, PluginSourceKind, } from "./installer";
 export { adaptGatewayProcess, createFallbackSpawn, createInProcessGateway, createIsolatedGateway, decodeGatewayMessage, encodeGatewayMessage, filterByPermissions, GATEWAY_PROTOCOL_VERSION, GATEWAY_READY_TIMEOUT_MS, GATEWAY_REQUEST_TIMEOUT_MS, GATEWAY_SHUTDOWN_TIMEOUT_MS, loadPluginModule, renderWorkerSource, resolveIsolatedSpawn, resolveRuntimeMode, selectTransport, } from "./gateway";
 export type { AdaptGatewayProcessOptions, GatewayCommonOptions, GatewayControlMessage, GatewayControlType, GatewayHostHandlers, GatewayMessage, GatewayMode, GatewayProcess, GatewayRequest, GatewayResponse, GatewayWorkerBoot, InProcessGatewayOptions, IsolatedGatewayOptions, IsolatedSpawn, NativeBridge, PluginConfigApi, PluginEventsApi, PluginHostAPI, PluginNativeApi, PluginPiwebApi, PluginSpawnApi, PluginSpawnedProcess, PluginGateway, SpawnNodeExecutor, SpawnNodeOptions, SpawnedProcessLike, WorkerTransport, WorkerTransportKind, } from "./gateway";
 export { createPluginLogger, DEFAULT_LOG_MAX_BYTES, describeError, LOG_LEVELS, redactSecrets } from "./logger";

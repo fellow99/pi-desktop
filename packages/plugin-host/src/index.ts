@@ -74,14 +74,17 @@ export {
 export type { PluginRecord, PluginRegistry, PluginRegistryOptions } from "./registry";
 
 export {
+  buildCommandInvocation,
   installPlugin,
   parsePluginSource,
+  runCommandDefault,
   readPluginPackageJson,
   removePluginInstall,
   resolveInstallRoot,
   uninstallPlugin,
 } from "./installer";
 export type {
+  CommandInvocation,
   CommandRunner,
   InstalledPlugin,
   InstallerOptions,
